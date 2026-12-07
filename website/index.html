@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>贴贴 · WoolClip — 为 macOS 打造的粘贴栈效率剪贴板</title>
+  <meta name="description" content="贴贴（WoolClip）是一款纯原生 macOS 粘贴栈效率剪贴板：连续复制顺序贴完、自由拖拽排序与重复次数、结构化多符号拆分、空格网页预览、Shift 多选回收站与 ⌘Z 撤销，以及 Rive 矢量桌面小羊。" />
+  <link rel="icon" type="image/png" href="./assets/AppIcon.png" />
+  <link rel="shortcut icon" type="image/png" href="./assets/AppIcon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ======================================================================
+       Apple Translucent Sticky Navigation
+       ====================================================================== -->
+  <header class="nav" role="banner">
+    <div class="container nav-inner">
+      <a href="#top" class="nav-brand" aria-label="贴贴 WoolClip 首页">
+        <img src="./assets/AppIcon.png" alt="贴贴图标" />
+        <span>贴贴</span>
+        <span class="brand-en">WoolClip</span>
+      </a>
+
+      <nav class="nav-links" aria-label="页面导航">
+        <a href="#stack-demo">粘贴栈</a>
+        <a href="#split-demo">智能拆分</a>
+        <a href="#quicklook-demo">预览与回收</a>
+        <a href="#pet-demo">桌面小羊</a>
+        <a href="#features">安全与细节</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="theme-toggle" class="icon-toggle" type="button" aria-label="切换浅色或深色外观" title="切换浅色 / 深色外观">
+          <svg id="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a href="https://github.com/rayeeeai/StackPaste" target="_blank" rel="noopener" class="icon-toggle" aria-label="访问 GitHub 仓库" title="访问 GitHub 仓库">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.11-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+        </a>
+        <button class="btn btn-secondary btn-sm js-open-video" type="button">观看宣传片</button>
+        <a href="https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.dmg" class="btn btn-primary btn-sm" download>获取贴贴</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ====================================================================
+         Hero Section
+         ==================================================================== -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-icon-wrap reveal">
+          <img id="hero-icon" class="hero-icon" src="./assets/AppIcon.png" alt="贴贴 WoolClip 应用图标" />
+        </div>
+
+        <div class="reveal">
+          <div class="hero-eyebrow">
+            <span>macOS 13+ 原生效率剪贴板</span>
+          </div>
+        </div>
+
+        <h1 class="hero-title reveal">
+          连续复制，<span class="grad-accent">顺序贴完。</span>
+        </h1>
+
+        <p class="hero-sub reveal">
+          不必再在两个窗口间反复切来切去。把多条内容一次收入贴贴粘贴栈，自由调整顺序与可贴次数，智能拆分长文清单，再让桌角那只 Rive 矢量小羊安静陪你完成工作。
+        </p>
+
+        <div class="hero-ctas reveal">
+          <a href="https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.dmg" class="btn btn-primary btn-lg" download>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>获取贴贴 for macOS</span>
+          </a>
+          <a href="#stack-demo" class="btn btn-secondary btn-lg">立即动手体验</a>
+          <button class="btn btn-secondary btn-lg js-open-video" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"></polygon></svg>
+            <span>观看 38 秒宣传片</span>
+          </button>
+        </div>
+
+        <div class="hero-pills reveal">
+          <span class="meta-pill"><span class="dot"></span>倒序栈 LIFO / 顺序队列 FIFO</span>
+          <span class="meta-pill"><span class="dot"></span>结构化多符号智能拆分</span>
+          <span class="meta-pill"><span class="dot"></span>Rive 矢量互动桌面小羊</span>
+          <span class="meta-pill"><span class="dot"></span>本地 AES-256-GCM 零上传</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Section 1: Live Interactive Stack Playground
+         ==================================================================== -->
+    <section id="stack-demo" class="section section-alt">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="section-kicker">Interactive Stack Playground</div>
+          <h2 class="section-title">连复制，连粘贴，顺序尽在掌控。</h2>
+          <p class="section-desc">
+            直接在这里试用贴贴的核心粘贴栈：点击左侧模拟 ⌘C 复制，拖拽卡片自定义出栈顺序，用 − ×N + 设定重复贴出次数，再按右侧 ⌘V 依次贴出。
+          </p>
+        </div>
+
+        <div class="playground-grid reveal">
+          <!-- Column 1: Source -->
+          <div class="mac-panel">
+            <div class="panel-head">
+              <div class="panel-title-row">模拟复制源</div>
+              <span class="count-pill">点击入栈</span>
+            </div>
+
+            <div class="policy-row">
+              <label for="dup-policy">重复复制策略</label>
+              <select id="dup-policy" class="policy-select">
+                <option value="merge" selected>连续重复累加 ×N</option>
+                <option value="separate">作为独立新项</option>
+                <option value="dedupe">忽略连续重复</option>
+              </select>
+            </div>
+
+            <div class="source-chips" id="source-chips">
+              <button class="source-chip" type="button" data-copy="林一 · 产品设计部">
+                <span class="source-chip-text">林一 · 产品设计部</span>
+                <span class="source-chip-kbd">⌘C</span>
+              </button>
+              <button class="source-chip" type="button" data-copy="138 0000 1234">
+                <span class="source-chip-text">138 0000 1234</span>
+                <span class="source-chip-kbd">⌘C</span>
+              </button>
+              <button class="source-chip" type="button" data-copy="https://developer.apple.com/design">
+                <span class="source-chip-text">https://developer.apple.com/design</span>
+                <span class="source-chip-kbd">⌘C</span>
+              </button>
+              <button class="source-chip" type="button" data-copy="#D4652A">
+                <span class="source-chip-text">#D4652A</span>
+                <span class="source-chip-kbd">⌘C</span>
+              </button>
+              <button class="source-chip" type="button" data-copy="git status --short">
+                <span class="source-chip-text">git status --short</span>
+                <span class="source-chip-kbd">⌘C</span>
+              </button>
+            </div>
+
+            <form class="custom-copy-row" id="custom-copy-form">
+              <input id="custom-copy-input" class="apple-input" type="text" placeholder="输入自定义内容试着入栈…" autocomplete="off" />
+              <button class="btn btn-primary btn-sm" type="submit">入栈</button>
+            </form>
+          </div>
+
+          <!-- Column 2: Active Stack -->
+          <div class="mac-panel">
+            <div class="panel-head">
+              <div class="panel-title-row">
+                <span class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span>粘贴栈</span>
+                <span id="stack-count" class="count-pill">3 项</span>
+              </div>
+
+              <div class="segmented" role="tablist" aria-label="出栈顺序模式">
+                <button id="order-lifo" class="active" type="button" role="tab" aria-selected="true">倒序栈</button>
+                <button id="order-fifo" type="button" role="tab" aria-selected="false">顺序队列</button>
+              </div>
+            </div>
+
+            <div id="stack-list" class="stack-list" aria-live="polite"></div>
+
+            <div id="stack-toast" class="demo-toast">
+              <span>提示：拖动右侧 ≡ 可重排顺序，点击 + 可把某条设为可连续粘贴多次。</span>
+            </div>
+          </div>
+
+          <!-- Column 3: Paste Target -->
+          <div class="mac-panel">
+            <div class="panel-head">
+              <div class="panel-title-row">目标文档</div>
+              <button id="stack-reset" class="btn btn-secondary btn-sm" type="button">重置示例</button>
+            </div>
+
+            <button id="paste-btn" class="keycap-btn" type="button">
+              <span>⌘V</span>
+              <span>依次粘贴下一项</span>
+            </button>
+
+            <div id="pasted-output" class="pasted-output">
+              <div class="empty-hint">
+                点击上方 ⌘V 按钮，<br />观察粘贴栈如何按序吐出与扣减次数。
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Section 2: Smart Structural Split Lab (Dark Obsidian Surface)
+         ==================================================================== -->
+    <section id="split-demo" class="section section-dark">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="section-kicker">Structural Split Engine</div>
+          <h2 class="section-title">标题、列表、多符号，一秒拆成干净卡片。</h2>
+          <p class="section-desc">
+            按段落拆分会自动辨认文章标题与嵌套清单块，绝不把目录和正文混成一团；也支持按句、按行、按表列，或添加多个自定义符号同级拆分。
+          </p>
+        </div>
+
+        <div class="split-controls reveal" role="tablist" aria-label="拆分规则">
+          <button class="rule-pill active" type="button" data-rule="paragraph">按段落（识别标题 / 列表）</button>
+          <button class="rule-pill" type="button" data-rule="sentence">按句子</button>
+          <button class="rule-pill" type="button" data-rule="line">按行</button>
+          <button class="rule-pill" type="button" data-rule="tab">按表格列</button>
+          <button class="rule-pill" type="button" data-rule="custom">自定义多符号组</button>
+        </div>
+
+        <div id="custom-delim-bar" class="custom-delim-bar hidden">
+          <span class="custom-delim-label">同级拆分符号：</span>
+          <div id="delim-tags" class="delim-tags-wrap"></div>
+          <input id="delim-input" class="delim-input" type="text" maxlength="6" placeholder="添加符号如 ；" aria-label="新增拆分符号" />
+          <button id="delim-add-btn" class="btn btn-ghost-dark btn-sm" type="button">添加</button>
+
+          <label class="delim-check-label">
+            <input id="keep-delim-checkbox" type="checkbox" checked />
+            <span>保留分隔符号</span>
+          </label>
+
+          <div class="delim-preset-group">
+            <button class="btn btn-ghost-dark btn-sm js-delim-preset" type="button" data-preset="。|！|？">。！？</button>
+            <button class="btn btn-ghost-dark btn-sm js-delim-preset" type="button" data-preset="，|,|、">，,、</button>
+            <button class="btn btn-ghost-dark btn-sm js-delim-preset" type="button" data-preset="；|;">；;</button>
+          </div>
+        </div>
+
+        <div class="split-grid reveal">
+          <div class="mac-panel">
+            <div class="panel-head">
+              <div class="panel-title-row">原文内容（可直接编辑）</div>
+              <button id="split-reset-sample" class="btn btn-ghost-dark btn-sm" type="button">恢复范文</button>
+            </div>
+            <textarea id="split-source" class="split-textarea" spellcheck="false" aria-label="待拆分的原文内容"></textarea>
+          </div>
+
+          <div class="mac-panel">
+            <div class="panel-head">
+              <div class="panel-title-row">
+                <span>实时拆分结果</span>
+                <span id="split-count" class="count-pill">0 条</span>
+              </div>
+              <button id="send-split-to-stack" class="btn btn-primary btn-sm" type="button">送入上方粘贴栈 ↑</button>
+            </div>
+            <div id="split-results" class="split-results" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Section 3: Quick Look Webpage Preview + Shift Multi-Select + Trash & Cmd+Z
+         ==================================================================== -->
+    <section id="quicklook-demo" class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="section-kicker">Quick Look &amp; Safety Net</div>
+          <h2 class="section-title">空格即看网页，误删随时 ⌘Z 撤回。</h2>
+          <p class="section-desc">
+            复制的链接按一下空格就能像 Finder 一样直览完整网页；按住 Shift 即可批量多选清理，所有删除内容都先进入回收站并默认永不自动倾倒。
+          </p>
+        </div>
+
+        <div class="workspace-sim reveal">
+          <!-- Left: Interactive History & Trash -->
+          <div id="history-panel" class="mac-panel" tabindex="0" aria-label="复制历史与回收站交互区">
+            <div class="sim-toolbar">
+              <div class="segmented" role="tablist" aria-label="历史与回收站切换">
+                <button id="tab-history" class="active" type="button" role="tab" aria-selected="true">复制历史</button>
+                <button id="tab-trash" type="button" role="tab" aria-selected="false">回收站 (0)</button>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <select id="trash-policy" class="policy-select" aria-label="回收站自动倾倒策略">
+                  <option value="never" selected>回收站：不自动倾倒（默认）</option>
+                  <option value="1d">回收站：1 天后倾倒</option>
+                  <option value="7d">回收站：7 天后倾倒</option>
+                  <option value="30d">回收站：30 天后倾倒</option>
+                </select>
+                <button id="undo-btn" class="btn btn-secondary btn-sm" type="button" disabled>⌘Z 撤销</button>
+              </div>
+            </div>
+
+            <div class="sim-hint-bar">
+              <span>点击预览 · Shift+点击多选 · ⌫ 移入回收站 · ⌘Z 撤销</span>
+              <span id="trash-policy-note">永久保留直至手动清空</span>
+            </div>
+
+            <div id="multiselect-banner" class="multiselect-banner hidden">
+              <span id="multiselect-label">已选中 0 项</span>
+              <div style="display:flex;gap:6px;">
+                <button id="batch-primary-btn" class="btn btn-primary btn-sm" type="button">移入回收站 (⌫)</button>
+                <button id="batch-clear-btn" class="btn btn-secondary btn-sm" type="button">取消</button>
+              </div>
+            </div>
+
+            <div id="history-list" class="history-list"></div>
+
+            <div id="history-toast" class="demo-toast">
+              <span>选中任意条即可在右侧实时预览；按住 Shift 试试批量多选后删除并 ⌘Z 恢复。</span>
+            </div>
+          </div>
+
+          <!-- Right: Live Quick Look Panel -->
+          <div class="mac-panel ql-panel">
+            <div class="ql-browser-bar">
+              <span class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></span>
+              <div class="ql-url-pill" id="ql-bar-text">developer.apple.com/design/human-interface-guidelines</div>
+              <span class="count-pill">Space 预览</span>
+            </div>
+            <div id="ql-stage" class="ql-web-card"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Section 4: Live Interactive Rive Desktop Pet Studio!
+         ==================================================================== -->
+    <section id="pet-demo" class="section section-warm">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="section-kicker">Rive Desktop Companion</div>
+          <h2 class="section-title">桌角一只小羊，陪你把活安静干完。</h2>
+          <p class="section-desc">
+            下方运行着与应用内完全相同的原生 Rive 矢量状态机。点选任意动作让它办公、喝茶、听音乐或看书，双击小羊还能直接切换栈模式（竖耳）与传统模式（垂耳）。
+          </p>
+        </div>
+
+        <div class="pet-studio reveal">
+          <!-- Left: Live Rive Canvas Stage -->
+          <div class="pet-stage">
+            <div id="pet-stage-area" class="pet-desk-canvas-wrap" title="单击唤醒，双击切换栈 / 传统模式">
+              <div id="pet-mode-badge" class="pet-mode-badge">竖耳 · 粘贴栈模式</div>
+              <canvas id="rive-pet-canvas" width="440" height="440" aria-label="贴贴 Rive 交互桌面小羊"></canvas>
+              <img id="pet-fallback-img" class="pet-fallback-img" src="./assets/pet-work.png" alt="贴贴桌面小羊" />
+              <div id="pet-hint" class="pet-dblclick-hint">双击小羊切换模式 · 单击唤醒 · 实时 Rive 矢量驱动</div>
+            </div>
+          </div>
+
+          <!-- Right: Tactile Controls -->
+          <div class="pet-control-panel">
+            <div class="control-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                <h3 style="margin:0;">即时触发桌宠动作</h3>
+                <span id="pet-engine-badge" class="pet-live-pill">Rive 实时渲染</span>
+              </div>
+              <p>每次复制、贴完或待机时，小羊都会给出轻巧不打扰的动画反馈。</p>
+
+              <div class="action-chips" id="pet-action-chips">
+                <button class="action-chip" type="button" data-action="Work">办公 Work</button>
+                <button class="action-chip" type="button" data-action="Tea">喝茶 Tea</button>
+                <button class="action-chip" type="button" data-action="Music">听音乐 Music</button>
+                <button class="action-chip" type="button" data-action="Read">看书 Read</button>
+                <button class="action-chip" type="button" data-action="Write">写便签 Write</button>
+                <button class="action-chip" type="button" data-action="Blink">眨眼 Blink</button>
+              </div>
+
+              <div class="pet-mode-row">
+                <span>双击小羊或点击切换耳朵姿态</span>
+                <div class="segmented" role="tablist" aria-label="小羊模式切换">
+                  <button id="pet-mode-stack" class="active" type="button">竖耳 · 栈模式</button>
+                  <button id="pet-mode-classic" type="button">垂耳 · 传统</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <h3>25% – 250% 无损矢量缩放</h3>
+              <p>无论停靠在 13 寸 MacBook 角落，还是 5K Studio Display 桌面，边缘始终锐利。</p>
+              <div class="apple-slider-row">
+                <input id="pet-scale-slider" class="apple-slider" type="range" min="25" max="250" step="5" value="100" aria-label="小羊缩放比例" />
+                <span id="pet-scale-val" class="slider-val">100%</span>
+              </div>
+              <div class="preset-row" id="pet-scale-presets">
+                <button class="preset-btn" type="button" data-scale="40">迷你 40%</button>
+                <button class="preset-btn" type="button" data-scale="70">小号 70%</button>
+                <button class="preset-btn active" type="button" data-scale="100">标准 100%</button>
+                <button class="preset-btn" type="button" data-scale="140">大号 140%</button>
+                <button class="preset-btn" type="button" data-scale="200">超大 200%</button>
+              </div>
+            </div>
+
+            <div class="control-card">
+              <h3>自定义间隔动作 &amp; 桌面层级</h3>
+              <p>自由勾选动作与触发间隔（5–300 秒），安静待在窗口上方或仅停留在桌面层。</p>
+              <div class="apple-slider-row" style="margin-bottom:12px;">
+                <input id="pet-interval-slider" class="apple-slider" type="range" min="5" max="120" step="5" value="20" aria-label="自动动作间隔秒数" />
+                <span id="pet-interval-val" class="slider-val">每 20 秒</span>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div class="segmented" role="tablist" aria-label="小羊显示层级">
+                  <button class="active js-pet-layer" type="button" data-layer="窗口上方悬浮">窗口上方悬浮</button>
+                  <button class="js-pet-layer" type="button" data-layer="仅在桌面显示">仅在桌面显示</button>
+                </div>
+                <span id="pet-schedule-status" style="font-size:12px;color:var(--ink-secondary);">空闲将随机喝茶 / 听歌 / 看书</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Section 5: Apple Dark Obsidian Bento Showcase
+         ==================================================================== -->
+    <section id="features" class="section section-dark">
+      <div class="container">
+        <div class="section-header reveal">
+          <div class="section-kicker">Engineered for macOS</div>
+          <h2 class="section-title">看不见的克制，看得见的顺手。</h2>
+          <p class="section-desc">
+            100% 原生 Swift、SwiftUI 与 AppKit 构筑，内存轻盈、毫秒响应。把高频细节打磨到无需思考。
+          </p>
+        </div>
+
+        <div class="bento-grid reveal">
+          <!-- Card 1: Smart 11-Kind Classification -->
+          <article class="bento-card span-7">
+            <span class="bento-badge kind-heading">11 类语义识别</span>
+            <h3>懂代码，也懂你的中文日常聊天。</h3>
+            <p>精准区分链接、色值、邮箱、手机号、代码、路径与表格，同时严防误判——包含命令词的中文对话依然稳稳归为文本。</p>
+
+            <div class="classify-demo">
+              <div class="classify-chip">
+                <code>git clone https://...</code>
+                <span class="kind-badge kind-code">代码</span>
+              </div>
+              <div class="classify-chip">
+                <code>git clone一下这些内容</code>
+                <span class="kind-badge kind-prose">文本</span>
+              </div>
+              <div class="classify-chip">
+                <code>#D4652A</code>
+                <span class="kind-badge kind-color"><span class="kind-swatch" style="background:#D4652A"></span>色值</span>
+              </div>
+              <div class="classify-chip">
+                <code>138 •••• 1234</code>
+                <span class="kind-badge kind-phone">脱敏手机</span>
+              </div>
+            </div>
+
+            <div class="classify-live-row">
+              <input id="classify-test-input" class="classify-live-input" type="text" value="swift build -c release" placeholder="随便输一行文本，实时测试贴贴分类器…" aria-label="实时测试智能分类器" />
+              <span id="classify-test-badge" class="classify-live-result kind-code">代码</span>
+            </div>
+          </article>
+
+          <!-- Card 2: Dual Mode Clipboard Isolation -->
+          <article class="bento-card span-5">
+            <span class="bento-badge kind-prose">零污染隔离</span>
+            <h3>切回传统模式，原剪贴板完好如初。</h3>
+            <p>栈模式与系统原剪贴板彻底隔离。随时 ⌃⌥S 切换，你在传统模式复制的内容绝不会被粘贴栈覆盖。</p>
+
+            <div class="bento-isolation-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:12px;color:var(--ink-on-dark-muted);">模拟当前模式</span>
+                <div class="segmented">
+                  <button id="iso-stack-btn" class="active" type="button">栈模式</button>
+                  <button id="iso-classic-btn" type="button">传统模式</button>
+                </div>
+              </div>
+              <div id="iso-slot-stack" class="isolation-slot active">
+                <span>栈顶待贴</span>
+                <code style="color:#ffb17e;">林一 · 产品设计部</code>
+              </div>
+              <div id="iso-slot-classic" class="isolation-slot">
+                <span>系统原剪贴板</span>
+                <code style="color:#6eb9ff;">Q4_产品报价终版.xlsx</code>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3: PDF Unwrap & Form Combo -->
+          <article class="bento-card span-6">
+            <span class="bento-badge kind-list">高频效率动作</span>
+            <h3>一键去 PDF 硬换行，连贴填表组合。</h3>
+            <p>把 PDF 复制出来的碎裂断行一键抚平，也能将「姓名 → 手机 → 税号 → 邮箱」存为常用组合，一键入栈依次填完。</p>
+
+            <div id="pdf-demo-text" class="pdf-clean-box">设计不仅关乎它的外观与
+手感，更关乎它在实际
+工作流中如何顺畅运转。</div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <button id="pdf-unwrap-btn" class="btn btn-ghost-dark btn-sm" type="button">一键去 PDF 硬换行</button>
+              <div class="combo-flow">
+                <span class="combo-chip">姓名</span>→<span class="combo-chip">手机</span>→<span class="combo-chip">税号</span>→<span class="combo-chip">邮箱</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 4: Privacy Encryption & Global Shortcuts -->
+          <article class="bento-card span-6">
+            <span class="bento-badge kind-segment">端侧隐私与键盘流</span>
+            <h3>AES-256-GCM 本地加密，永不上云。</h3>
+            <p>历史记录使用 macOS Keychain 托管密钥加密落盘，自动跳过密码管理器敏感复制（260ms 保护），双手不离键盘也能完成全部操作。</p>
+
+            <div class="kbd-grid">
+              <span class="kbd-pill"><kbd>⌃⌥V</kbd>唤起浮窗</span>
+              <span class="kbd-pill"><kbd>⌃⌥S</kbd>切换模式</span>
+              <span class="kbd-pill"><kbd>⌃⌥Z</kbd>全局撤销</span>
+              <span class="kbd-pill"><kbd>⌘1–9</kbd>序号直贴</span>
+              <span class="kbd-pill"><kbd>Space</kbd>网页预览</span>
+            </div>
+          </article>
+
+          <!-- Card 5: Subtle Footnote for Themes & 5 Menu Bar Icons ("一笔带过") -->
+          <article class="bento-card span-12 subtle-icons-strip">
+            <div>
+              <strong style="font-size:14.5px;color:#f5f5f7;">原生视觉细节</strong>
+              <span style="margin-left:10px;font-size:13px;color:var(--ink-on-dark-muted);">
+                内置 4 套苹果原生材质主题，并附带 5 套菜单栏图标样式供微调（当前：<span id="menubar-style-name" style="color:#ffb17e;">方案 1 · 线稿小羊（默认）</span>）。
+              </span>
+            </div>
+
+            <div class="mini-menubar-list" id="menubar-style-list" role="radiogroup" aria-label="菜单栏图标样式预览">
+              <button class="mini-menubar-btn active" type="button" data-name="方案 1 · 线稿小羊（默认）" title="方案 1 · 线稿小羊（默认）">
+                <img src="./assets/menu-icons/SheepStackOutline.png" alt="线稿小羊" />
+              </button>
+              <button class="mini-menubar-btn" type="button" data-name="方案 2 · 剪影小羊" title="方案 2 · 剪影小羊">
+                <img src="./assets/menu-icons/SheepStackSolid.png" alt="剪影小羊" />
+              </button>
+              <button class="mini-menubar-btn" type="button" data-name="方案 3 · SF 极简堆叠" title="方案 3 · SF 极简堆叠">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 3 2 8.5 12 14 22 8.5 12 3"></polygon>
+                  <polyline points="2 13.5 12 19 22 13.5"></polyline>
+                  <polyline points="2 18 12 23 22 18"></polyline>
+                </svg>
+              </button>
+              <button class="mini-menubar-btn" type="button" data-name="方案 4 · SF 剪贴板" title="方案 4 · SF 剪贴板">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="8" y="2" width="8" height="4" rx="1"></rect>
+                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+                  <line x1="9" y1="12" x2="15" y2="12"></line>
+                  <line x1="9" y1="16" x2="13" y2="16"></line>
+                </svg>
+              </button>
+              <button class="mini-menubar-btn" type="button" data-name="方案 5 · SF 卡片叠层" title="方案 5 · SF 卡片叠层">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="7" width="14" height="13" rx="2.5"></rect>
+                  <path d="M7 7V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"></path>
+                </svg>
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         Final Download CTA
+         ==================================================================== -->
+    <section id="download" class="download-cta">
+      <div class="container reveal">
+        <img src="./assets/AppIcon.png" alt="贴贴 WoolClip" />
+        <h2>让每一次复制粘贴，都恰到好处。</h2>
+        <p>纯原生 Swift 构建，零账号、零云端同步、零订阅干扰。直接从 GitHub Releases 下载 macOS 通用安装包，拖入「应用程序」即刻使用。</p>
+
+        <div class="hero-ctas" style="margin-bottom:16px;">
+          <a href="https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.dmg" class="btn btn-primary btn-lg" download>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>下载 WoolClip-macOS.dmg</span>
+          </a>
+          <a href="https://github.com/rayeeeai/StackPaste/releases/latest" target="_blank" rel="noopener" class="btn btn-secondary btn-lg">查看 GitHub 发布页</a>
+          <button class="btn btn-secondary btn-lg js-open-video" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"></polygon></svg>
+            <span>观看 38 秒宣传片</span>
+          </button>
+        </div>
+
+        <div style="font-size:13px;color:var(--ink-secondary);">
+          也提供 <a href="https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.zip" download style="color:var(--accent);text-decoration:underline;">ZIP 压缩包</a> ·
+          <button id="open-install-btn" type="button" style="border:none;background:none;padding:0;color:var(--accent);text-decoration:underline;font-size:inherit;">首次打开提示与源码构建</button>
+        </div>
+
+        <div class="specs-row">
+          <span>macOS 13.0 Ventura 及以上</span>
+          <span>Apple Silicon &amp; Intel 原生</span>
+          <span>100% SwiftUI + AppKit</span>
+          <span>AES-256-GCM 端侧加密</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>贴贴 · WoolClip — 顺序剪贴板与桌角小羊</span>
+      <span style="display:inline-flex;gap:16px;align-items:center;">
+        <a href="https://github.com/rayeeeai/StackPaste" target="_blank" rel="noopener" style="text-decoration:underline;">GitHub 仓库</a>
+        <a href="https://github.com/rayeeeai/StackPaste/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Releases 下载</a>
+        <span>100% Local-First · macOS</span>
+      </span>
+    </div>
+  </footer>
+
+  <!-- ======================================================================
+       Cinema Video Lightbox Modal (38s Real Rive Promo)
+       ====================================================================== -->
+  <div id="video-modal" class="modal" role="dialog" aria-modal="true" aria-label="贴贴产品宣传片" aria-hidden="true">
+    <div class="modal-box">
+      <button id="video-modal-close" class="modal-close" type="button" aria-label="关闭宣传片">&times;</button>
+      <video id="promo-video" controls playsinline preload="metadata" poster="./assets/AppIcon.png">
+        <source src="./assets/promo.mp4" type="video/mp4" />
+        您的浏览器暂不支持播放 MP4 视频。
+      </video>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       Install / Build Quick Sheet Modal
+       ====================================================================== -->
+  <div id="install-modal" class="modal" role="dialog" aria-modal="true" aria-label="获取贴贴应用" aria-hidden="true">
+    <div class="modal-box install-sheet">
+      <button id="install-modal-close" class="modal-close" type="button" aria-label="关闭弹窗">&times;</button>
+      <h3>首次打开与源码构建指南</h3>
+      <p>贴贴为开源免费的本地签名应用。下载 DMG 拖入「应用程序」后，若 macOS 提示来自未验证开发者，右键应用选「打开」，或在终端执行：</p>
+
+      <div class="install-code">
+        <code id="cmd-open">xattr -cr /Applications/贴贴.app &amp;&amp; open /Applications/贴贴.app</code>
+        <button class="btn btn-secondary btn-sm js-copy-cmd" type="button" data-target="cmd-open">复制</button>
+      </div>
+
+      <p style="margin-bottom:10px;">也可以直接从 GitHub 克隆源码并本地构建 Universal 通用版本：</p>
+      <div class="install-code">
+        <code id="cmd-build">git clone https://github.com/rayeeeai/StackPaste.git &amp;&amp; cd StackPaste &amp;&amp; ./build-app.sh dist</code>
+        <button class="btn btn-secondary btn-sm js-copy-cmd" type="button" data-target="cmd-build">复制</button>
+      </div>
+
+      <p style="margin-bottom:0;font-size:12.5px;">首次启动时授予「辅助功能」权限，即可在全系统任意应用中体验自动顺序粘贴与桌面小羊互动。</p>
+    </div>
+  </div>
+
+  <script src="./assets/rive/rive.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

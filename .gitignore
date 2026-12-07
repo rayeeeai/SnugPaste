@@ -1,0 +1,19 @@
+# macOS & Editor
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*~
+
+# Swift Build & Xcode
+.build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+
+# Local Build Artifacts (uploaded to GitHub Releases instead)
+dist/
+*.dmg
+*.zip
+*.app/
