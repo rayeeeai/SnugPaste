@@ -2,11 +2,17 @@
 
 (() => {
   /* ========================================================================
-     0. Internationalization Engine (5 Separated Regional Packs)
+     0. Internationalization Engine + Custom Apple Dropdown Controller
      ======================================================================== */
   const PACKS = window.SNUGPASTE_I18N || {};
   const SUPPORTED_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'];
-  const langSelectEl = document.getElementById('lang-select');
+  const LANG_LABELS = {
+    'zh-Hans': '简体中文',
+    'zh-Hant': '繁體中文',
+    en: 'English',
+    ja: '日本語',
+    ko: '한국어'
+  };
   const metaDescEl = document.getElementById('meta-desc');
 
   function normalizeLang(raw) {
@@ -74,6 +80,86 @@
       .replace(/'/g, '&#39;');
   }
 
+  // Reusable Custom Apple Frosted-Glass Dropdown Controller
+  const openDropdowns = new Set();
+
+  function closeAllDropdowns(exceptRoot = null) {
+    openDropdowns.forEach((dd) => {
+      if (dd.root !== exceptRoot) dd.close();
+    });
+  }
+
+  function createAppleDropdown(rootId, initialValue, onChange) {
+    const root = document.getElementById(rootId);
+    if (!root) {
+      return { value: initialValue, setValue() {}, syncLabel() {}, close() {} };
+    }
+    const trigger = root.querySelector('.dropdown-trigger');
+    const labelEl = root.querySelector('.dd-label');
+    const menu = root.querySelector('.dropdown-menu');
+    const options = Array.from(root.querySelectorAll('.dropdown-option'));
+    let value = initialValue;
+
+    const api = {
+      root,
+      get value() { return value; },
+      open() {
+        closeAllDropdowns(root);
+        root.classList.add('open');
+        trigger?.setAttribute('aria-expanded', 'true');
+        menu?.setAttribute('aria-hidden', 'false');
+        openDropdowns.add(api);
+      },
+      close() {
+        root.classList.remove('open');
+        trigger?.setAttribute('aria-expanded', 'false');
+        menu?.setAttribute('aria-hidden', 'true');
+        openDropdowns.delete(api);
+      },
+      syncLabel() {
+        const active = options.find((opt) => opt.dataset.value === value) || options[0];
+        if (active && labelEl) {
+          const textNode = active.querySelector('span:first-child');
+          labelEl.textContent = textNode ? textNode.textContent : active.textContent;
+        }
+      },
+      setValue(nextVal, notify = false) {
+        value = nextVal;
+        options.forEach((opt) => {
+          const isMatch = opt.dataset.value === value;
+          opt.classList.toggle('active', isMatch);
+          opt.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        });
+        api.syncLabel();
+        if (notify && typeof onChange === 'function') onChange(value);
+      }
+    };
+
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (root.classList.contains('open')) api.close();
+      else api.open();
+    });
+
+    options.forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextVal = opt.dataset.value;
+        api.close();
+        if (nextVal && nextVal !== value) api.setValue(nextVal, true);
+      });
+    });
+
+    api.setValue(initialValue, false);
+    return api;
+  }
+
+  document.addEventListener('click', () => closeAllDropdowns());
+
+  const langDropdown = createAppleDropdown('lang-dropdown', currentLang, (code) => {
+    applyLanguage(code, true);
+  });
+
   /* ========================================================================
      1. Theme Switcher (Apple Light / Dark Material Persistence)
      ======================================================================== */
@@ -127,7 +213,7 @@
           io.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
+    }, { threshold: 0.10, rootMargin: '0px 0px -24px 0px' });
     revealEls.forEach((el) => io.observe(el));
   } else {
     revealEls.forEach((el) => el.classList.add('in-view'));
@@ -157,6 +243,15 @@
     });
   });
 
+  function syncSliderFill(sliderEl) {
+    if (!sliderEl) return;
+    const min = Number(sliderEl.min) || 0;
+    const max = Number(sliderEl.max) || 100;
+    const val = Number(sliderEl.value) || min;
+    const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+    sliderEl.style.setProperty('--pct', `${pct.toFixed(1)}%`);
+  }
+
   /* ========================================================================
      3. Smart Content Classifier (Multi-Region Phone + Chat Guard)
      ======================================================================== */
@@ -174,7 +269,6 @@
       return { key: 'email', label: t('kinds.email'), cls: 'kind-email', mono: false };
     }
 
-    // Multi-region mobile phone detection (CN, TW, US, JP, KR)
     const compactPhone = text.replace(/[\s\-()]/g, '');
     if (/^(\+?86)?1[3-9]\d{9}$/.test(compactPhone)) {
       const d = compactPhone.slice(-11);
@@ -191,7 +285,6 @@
       return { key: 'phone', label: t('kinds.phone'), cls: 'kind-phone', mono: true, masked: `${compactPhone.slice(0, 3)}-••••-${compactPhone.slice(7)}` };
     }
 
-    // Code detection with CJK / Japanese / Korean / English chat-sentence guard
     const cjkOrKanaOrHangul = text.match(/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/g) || [];
     const hasHardCodeSyntax = /[{}();=>]|&&|\|\||^\s*(func|const|let|var|class|struct|import|def|SELECT|curl)\s+\S/m.test(text);
     const hasCliPrefix = /^(git|swift|npm|pnpm|yarn|docker|kubectl|python3?|pip|brew|ssh|cd|ls|rm|cp|mv|mkdir|open|\.\/)\s+[\w./-]+/i.test(text);
@@ -216,10 +309,11 @@
   const pasteBtn = document.getElementById('paste-btn');
   const orderLifoBtn = document.getElementById('order-lifo');
   const orderFifoBtn = document.getElementById('order-fifo');
-  const dupPolicySelect = document.getElementById('dup-policy');
   const customCopyForm = document.getElementById('custom-copy-form');
   const customCopyInput = document.getElementById('custom-copy-input');
   const stackResetBtn = document.getElementById('stack-reset');
+
+  const dupPolicyDropdown = createAppleDropdown('dup-policy-dropdown', 'merge');
 
   let stackIdSeq = 1;
   let stackOrder = 'lifo';
@@ -269,7 +363,7 @@
   function pushToStack(rawText, silent = false) {
     const text = rawText.trim();
     if (!text) return;
-    const policy = dupPolicySelect?.value || 'merge';
+    const policy = dupPolicyDropdown.value || 'merge';
     const newestIdx = stackOrder === 'lifo' ? 0 : stackItems.length - 1;
     const newest = stackItems[newestIdx];
 
@@ -290,7 +384,7 @@
     const item = makeStackItem(text, 1);
     if (stackOrder === 'lifo') stackItems.unshift(item);
     else stackItems.push(item);
-    const short = text.slice(0, 26) + (text.length > 26 ? '…' : '');
+    const short = text.slice(0, 24) + (text.length > 24 ? '…' : '');
     if (!silent) setStackToast(t('stack.toastPushed', { text: short, kind: item.kind.label }));
     renderStack();
   }
@@ -718,14 +812,13 @@
   });
 
   /* ========================================================================
-     6. Demo 3: Quick Look + Shift Multi-Select + Trash & Cmd+Z Undo
+     6. Demo 3: All-Format Quick Look (Web / Image / Color / Phone / Code / File)
      ======================================================================== */
   const historyPanelEl = document.getElementById('history-panel');
   const historyListEl = document.getElementById('history-list');
   const historyToastEl = document.getElementById('history-toast');
   const tabHistoryBtn = document.getElementById('tab-history');
   const tabTrashBtn = document.getElementById('tab-trash');
-  const trashPolicySelect = document.getElementById('trash-policy');
   const trashPolicyNote = document.getElementById('trash-policy-note');
   const undoBtn = document.getElementById('undo-btn');
   const multiBannerEl = document.getElementById('multiselect-banner');
@@ -735,6 +828,11 @@
   const qlBarTextEl = document.getElementById('ql-bar-text');
   const qlStageEl = document.getElementById('ql-stage');
 
+  const trashPolicyDropdown = createAppleDropdown('trash-policy-dropdown', 'never', () => {
+    const note = updateTrashPolicyNote();
+    setHistoryToast(t('ql.toastPolicy', { note }));
+  });
+
   let historyItems = [];
   let trashItems = [];
   let activeTab = 'history';
@@ -743,11 +841,15 @@
   let lastClickedIndex = 0;
   let undoStack = [];
   let revealPhoneInQL = false;
+  let imageZoomedInQL = false;
+  let filePageIdxInQL = 0;
+  let copiedColorKeyInQL = null;
 
   function cloneQLItems() {
     return (pack().ql.items || []).map((x) => ({
       ...x,
-      preview: x.preview ? { ...x.preview, cards: x.preview.cards.map((c) => ({ ...c })) } : undefined
+      preview: x.preview ? { ...x.preview, cards: x.preview.cards.map((c) => ({ ...c })) } : undefined,
+      pages: x.pages ? x.pages.map((pg) => ({ ...pg, bullets: [...(pg.bullets || [])] })) : undefined
     }));
   }
 
@@ -832,6 +934,18 @@
     renderHistoryPanel();
   }
 
+  function highlightCodeLine(line) {
+    const escaped = escapeHtml(line);
+    if (/^\s*(\/\/|#)/.test(line)) {
+      return `<span class="tok-cmt">${escaped}</span>`;
+    }
+    return escaped
+      .replace(/(&quot;[^&]*&quot;)/g, '<span class="tok-str">$1</span>')
+      .replace(/\b(func|let|var|guard|return|if|else|struct|enum|import)\b/g, '<span class="tok-kw">$1</span>')
+      .replace(/\b(PasteDecision|ClipboardKind|PasteTargetInspector|String|Bool)\b/g, '<span class="tok-type">$1</span>')
+      .replace(/\b(swift|build|release|--self-check)\b/g, '<span class="tok-cmd">$1</span>');
+  }
+
   function renderQuickLook() {
     if (!qlStageEl || !qlBarTextEl) return;
     const all = [...historyItems, ...trashItems];
@@ -843,6 +957,7 @@
       return;
     }
 
+    // 1. Web Link
     if (item.type === 'link' && item.preview) {
       qlBarTextEl.textContent = item.value.replace(/^https?:\/\//, '');
       qlStageEl.innerHTML = `
@@ -861,38 +976,79 @@
       return;
     }
 
-    if (item.type === 'color') {
-      qlBarTextEl.textContent = t('ql.qlColorBar', { val: item.value });
+    // 2. Image Preview (with 1:1 Zoom Toggle)
+    if (item.type === 'image') {
+      qlBarTextEl.textContent = `${item.title} · ${item.dimensions || '1024 × 1024'}`;
       qlStageEl.innerHTML = `
-        <div class="ql-color-swatch-hero" style="background:${escapeHtml(item.value)};">
-          <span>${escapeHtml(t('ql.qlColorName'))}</span>
-          <span>${escapeHtml(item.value)}</span>
+        <div class="ql-image-stage ${imageZoomedInQL ? 'zoomed' : ''}">
+          <img src="${escapeHtml(item.src || './assets/pet-work.png')}" alt="${escapeHtml(item.title)}" />
         </div>
-        <div class="ql-metrics-grid">
-          <div class="ql-metric-box">
-            <div class="ql-metric-label">RGB</div>
-            <div class="ql-metric-val">${escapeHtml(item.rgb)}</div>
-          </div>
-          <div class="ql-metric-box">
-            <div class="ql-metric-label">HSL</div>
-            <div class="ql-metric-val">${escapeHtml(item.hsl)}</div>
-          </div>
-          <div class="ql-metric-box">
-            <div class="ql-metric-label">${escapeHtml(t('ql.qlContrast'))}</div>
-            <div class="ql-metric-val">${escapeHtml(item.contrast)}</div>
-          </div>
+        <div class="ql-image-bar">
+          <span>${escapeHtml(item.meta || 'PNG · 1024 × 1024')}</span>
+          <button id="toggle-img-zoom" class="btn btn-secondary btn-sm" type="button">
+            ${escapeHtml(imageZoomedInQL ? t('ql.qlImageFit') : t('ql.qlImageZoom'))}
+          </button>
         </div>
       `;
+      document.getElementById('toggle-img-zoom')?.addEventListener('click', () => {
+        imageZoomedInQL = !imageZoomedInQL;
+        renderQuickLook();
+      });
       return;
     }
 
+    // 3. Color Preview (with Click-to-Copy Formats)
+    if (item.type === 'color') {
+      qlBarTextEl.textContent = t('ql.qlColorBar', { val: item.value });
+      const metrics = [
+        { k: 'HEX', v: item.value },
+        { k: 'RGB', v: item.rgb },
+        { k: 'HSL', v: item.hsl }
+      ];
+      qlStageEl.innerHTML = `
+        <div class="ql-color-swatch-hero" style="background:${escapeHtml(item.value)};">
+          <span>${escapeHtml(t('ql.qlColorName'))}</span>
+          <span>${escapeHtml(item.contrast || '4.6:1 AA')}</span>
+        </div>
+        <div class="ql-metrics-grid">
+          ${metrics.map((m) => `
+            <button type="button" class="ql-metric-box clickable js-copy-color" data-key="${m.k}" data-val="${escapeHtml(m.v)}">
+              <div class="ql-metric-label">
+                <span>${m.k}</span>
+                <span>${copiedColorKeyInQL === m.k ? '✓' : '⌘C'}</span>
+              </div>
+              <div class="ql-metric-val">${escapeHtml(m.v)}</div>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      qlStageEl.querySelectorAll('.js-copy-color').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.val || '';
+          copiedColorKeyInQL = btn.dataset.key;
+          try { navigator.clipboard?.writeText(val); } catch {}
+          renderQuickLook();
+          setTimeout(() => {
+            copiedColorKeyInQL = null;
+            if (focusedId === item.id) renderQuickLook();
+          }, 1200);
+        });
+      });
+      return;
+    }
+
+    // 4. Sensitive Data Preview (Masked + Reveal Toggle)
     if (item.type === 'phone') {
       qlBarTextEl.textContent = t('ql.qlPhoneBar');
       qlStageEl.innerHTML = `
         <div class="ql-phone-hero">
+          <div class="ql-shield-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+          </div>
           <span class="kind-badge kind-phone">${escapeHtml(t('ql.qlPhoneBadge'))}</span>
           <div class="ql-phone-digits">${escapeHtml(revealPhoneInQL ? item.value : item.title)}</div>
-          <p class="ql-web-desc" style="max-width:340px;">${escapeHtml(t('ql.qlPhoneDesc'))}</p>
           <button id="toggle-phone-reveal" class="btn btn-secondary btn-sm" type="button">
             ${escapeHtml(revealPhoneInQL ? t('ql.qlPhoneHide') : t('ql.qlPhoneReveal'))}
           </button>
@@ -905,11 +1061,72 @@
       return;
     }
 
+    // 5. File Preview (Interactive Multi-Page Document Previewer)
+    if (item.type === 'file') {
+      const pages = item.pages || [];
+      const safeIdx = Math.max(0, Math.min(pages.length - 1, filePageIdxInQL));
+      const pg = pages[safeIdx] || { kicker: 'PDF', heading: item.title, body: '', bullets: [] };
+      qlBarTextEl.textContent = `${item.title} · ${item.fileMeta || 'PDF · 2.4 MB'}`;
+      qlStageEl.innerHTML = `
+        <div class="ql-file-shell">
+          <div class="ql-file-header">
+            <div class="ql-file-meta">
+              <span class="ql-file-badge">PDF</span>
+              <div style="min-width:0;">
+                <div class="ql-file-name">${escapeHtml(item.title)}</div>
+                <div class="ql-file-sub">${escapeHtml(item.fileMeta || 'PDF · 2.4 MB')}</div>
+              </div>
+            </div>
+            <div class="segmented" role="tablist">
+              ${pages.map((_, idx) => `
+                <button type="button" class="js-file-page ${idx === safeIdx ? 'active' : ''}" data-page="${idx}">
+                  ${escapeHtml(t('ql.qlFilePageFmt', { n: idx + 1 }))}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="ql-file-doc">
+            <div class="ql-doc-kicker">${escapeHtml(pg.kicker)}</div>
+            <h4 class="ql-doc-h">${escapeHtml(pg.heading)}</h4>
+            <p class="ql-doc-p">${escapeHtml(pg.body)}</p>
+            ${pg.bullets && pg.bullets.length ? `
+              <ul class="ql-doc-list">
+                ${pg.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}
+              </ul>
+            ` : ''}
+            <div class="ql-doc-footer">
+              <span>${escapeHtml(item.title)}</span>
+              <span>${safeIdx + 1} / ${Math.max(1, pages.length)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+      qlStageEl.querySelectorAll('.js-file-page').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          filePageIdxInQL = Number(btn.dataset.page) || 0;
+          renderQuickLook();
+        });
+      });
+      return;
+    }
+
+    // 6. Code Preview (Syntax Highlighted + Line Numbers)
     qlBarTextEl.textContent = t('ql.qlCodeBar');
+    const codeLines = String(item.value || '').split('\n');
     qlStageEl.innerHTML = `
-      <div class="ql-web-eyebrow" style="color:var(--purple);">Shell / Swift Release Pipeline</div>
-      <pre class="ql-code-pre">${escapeHtml(item.value)}</pre>
-      <p class="ql-web-desc">${escapeHtml(t('ql.qlCodeDesc'))}</p>
+      <div class="ql-code-wrap">
+        <div class="ql-code-head">
+          <span>${escapeHtml(item.lang || 'Swift')}</span>
+          <span>${codeLines.length} lines</span>
+        </div>
+        <pre class="ql-code-pre">${codeLines.map((ln, idx) => `
+          <div class="ql-code-line">
+            <span class="ql-line-no">${idx + 1}</span>
+            <span>${highlightCodeLine(ln)}</span>
+          </div>
+        `).join('')}</pre>
+      </div>
     `;
   }
 
@@ -938,16 +1155,31 @@
       return;
     }
 
+    const typeClsMap = {
+      link: 'kind-link',
+      image: 'kind-image',
+      color: 'kind-color',
+      phone: 'kind-phone',
+      code: 'kind-code',
+      file: 'kind-file'
+    };
+
     historyListEl.innerHTML = list.map((item, idx) => {
       const isSelected = selectedIds.has(item.id);
+      const badgeCls = typeClsMap[item.type] || 'kind-text';
+      const badgeLabel = t(`kinds.${item.type}`) || item.type;
+      const iconHtml = item.type === 'image' && item.src
+        ? `<img src="${escapeHtml(item.src)}" alt="" />`
+        : item.icon;
       return `
         <div class="history-row ${isSelected ? 'selected' : ''}" data-id="${item.id}" data-idx="${idx}">
           <span class="row-check">${isSelected ? '✓' : ''}</span>
-          <span class="row-icon" style="background:${item.iconBg};">${item.icon}</span>
+          <span class="row-icon" style="background:${item.iconBg};">${iconHtml}</span>
           <div class="row-main">
             <div class="row-title">${escapeHtml(item.title)}</div>
             <div class="row-sub">${escapeHtml(item.sub)}</div>
           </div>
+          <span class="row-type-pill ${badgeCls}">${escapeHtml(badgeLabel)}</span>
         </div>
       `;
     }).join('');
@@ -973,6 +1205,9 @@
         }
         focusedId = id;
         revealPhoneInQL = false;
+        imageZoomedInQL = false;
+        filePageIdxInQL = 0;
+        copiedColorKeyInQL = null;
         renderHistoryPanel();
       });
     });
@@ -981,7 +1216,7 @@
   }
 
   function updateTrashPolicyNote() {
-    const val = trashPolicySelect?.value || 'never';
+    const val = trashPolicyDropdown.value || 'never';
     const map = {
       never: t('ql.policyNoteNever'),
       '1d': t('ql.policyNote1d'),
@@ -1016,11 +1251,6 @@
   });
   undoBtn?.addEventListener('click', performUndo);
 
-  trashPolicySelect?.addEventListener('change', () => {
-    const note = updateTrashPolicyNote();
-    setHistoryToast(t('ql.toastPolicy', { note }));
-  });
-
   historyPanelEl?.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -1037,7 +1267,7 @@
   });
 
   /* ========================================================================
-     7. Demo 4: Live Interactive Rive Desktop Pet (Real Sheep.riv!)
+     7. Demo 4: Live Interactive Rive Desktop Pet (+ Compact Menu Bar Icons)
      ======================================================================== */
   const petCanvas = document.getElementById('rive-pet-canvas');
   const petFallbackImg = document.getElementById('pet-fallback-img');
@@ -1051,7 +1281,6 @@
   const petScaleVal = document.getElementById('pet-scale-val');
   const petIntervalSlider = document.getElementById('pet-interval-slider');
   const petIntervalVal = document.getElementById('pet-interval-val');
-  const petScheduleStatus = document.getElementById('pet-schedule-status');
 
   const PET_DURATIONS = {
     Write: 800, Discard: 850, Recover: 817, Wake: 700, Blink: 817,
@@ -1076,7 +1305,6 @@
   let petIdleTimer = null;
   let petIntervalSec = 20;
   let petLastIdle = null;
-  let petLayerKey = 'floating';
 
   function applyPetSize(scalePct) {
     const clamped = Math.max(25, Math.min(250, Number(scalePct) || 100));
@@ -1092,7 +1320,10 @@
       petFallbackImg.style.height = `${px}px`;
     }
     if (petScaleVal) petScaleVal.textContent = `${clamped}%`;
-    if (petScaleSlider) petScaleSlider.value = String(clamped);
+    if (petScaleSlider) {
+      petScaleSlider.value = String(clamped);
+      syncSliderFill(petScaleSlider);
+    }
     document.querySelectorAll('#pet-scale-presets .preset-btn').forEach((b) => {
       b.classList.toggle('active', Number(b.dataset.scale) === clamped);
     });
@@ -1115,10 +1346,8 @@
     if (petIntervalVal) {
       petIntervalVal.textContent = t('pet.intervalFmt', { n: petIntervalSec });
     }
-    if (petScheduleStatus) {
-      const layerLabel = petLayerKey === 'floating' ? t('pet.layerFloating') : t('pet.layerDesktop');
-      petScheduleStatus.textContent = t('pet.scheduleLayerFmt', { layer: layerLabel });
-    }
+    syncSliderFill(petScaleSlider);
+    syncSliderFill(petIntervalSlider);
   }
 
   function setPetUpright(upright) {
@@ -1147,7 +1376,7 @@
     highlightPetActionChip(action);
     const labels = pack().pet.actionLabels || {};
     if (petHintEl) {
-      petHintEl.textContent = t('pet.hintActionFmt', { label: labels[action] || action });
+      petHintEl.textContent = labels[action] || action;
     }
 
     if (petFallbackMode) {
@@ -1246,6 +1475,7 @@
 
   async function initRivePet() {
     applyPetSize(100);
+    syncSliderFill(petIntervalSlider);
     if (!petCanvas || typeof window.rive === 'undefined') {
       enablePetFallback();
       return;
@@ -1315,9 +1545,14 @@
 
   document.querySelectorAll('.js-pet-layer').forEach((btn) => {
     btn.addEventListener('click', () => {
-      petLayerKey = btn.dataset.layerKey || 'floating';
       document.querySelectorAll('.js-pet-layer').forEach((b) => b.classList.toggle('active', b === btn));
-      refreshPetStrings();
+    });
+  });
+
+  // Compact Menu Bar Icon Buttons (Visual only, no verbose text clutter)
+  document.querySelectorAll('#menubar-style-list .mini-menubar-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#menubar-style-list .mini-menubar-btn').forEach((b) => b.classList.toggle('active', b === btn));
     });
   });
 
@@ -1364,33 +1599,12 @@
       const chips = pack().bento.c3ComboChips || [];
       comboFlowEl.innerHTML = chips.map((c) => `<span class="combo-chip">${escapeHtml(c)}</span>`).join('→');
     }
-    updateMenubarStyleLabel();
     updateClassifyLive();
   }
 
   pdfUnwrapBtn?.addEventListener('click', () => {
     pdfCleaned = !pdfCleaned;
     renderBentoLocalizedWidgets();
-  });
-
-  const menubarStyleName = document.getElementById('menubar-style-name');
-  let activeMenubarIdx = 0;
-
-  function updateMenubarStyleLabel() {
-    const names = pack().bento.iconStyles || [];
-    if (menubarStyleName) menubarStyleName.textContent = names[activeMenubarIdx] || '';
-    document.querySelectorAll('#menubar-style-list .mini-menubar-btn').forEach((btn) => {
-      const idx = Number(btn.dataset.idx);
-      btn.title = names[idx] || '';
-      btn.classList.toggle('active', idx === activeMenubarIdx);
-    });
-  }
-
-  document.querySelectorAll('#menubar-style-list .mini-menubar-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeMenubarIdx = Number(btn.dataset.idx) || 0;
-      updateMenubarStyleLabel();
-    });
   });
 
   /* ========================================================================
@@ -1450,6 +1664,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeAllDropdowns();
       closeVideoModal();
       closeInstallModal();
     }
@@ -1477,7 +1692,10 @@
     document.documentElement.lang = p.htmlLang;
     document.title = p.metaTitle;
     if (metaDescEl) metaDescEl.setAttribute('content', p.metaDesc);
-    if (langSelectEl) langSelectEl.value = code;
+
+    langDropdown.setValue(code, false);
+    const langLabel = document.getElementById('lang-current-label');
+    if (langLabel) langLabel.textContent = LANG_LABELS[code] || code;
 
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const val = lookup(el.dataset.i18n);
@@ -1496,17 +1714,16 @@
       if (typeof val === 'string') el.setAttribute('title', val);
     });
 
-    // Re-hydrate all 5 interactive demos cleanly in the chosen language
+    // Sync custom dropdown labels after option text updates
+    dupPolicyDropdown.syncLabel();
+    trashPolicyDropdown.syncLabel();
+
     resetStackDemo();
     resetSplitForLanguage();
     resetQLForLanguage();
     refreshPetStrings();
     renderBentoLocalizedWidgets();
   }
-
-  langSelectEl?.addEventListener('change', () => {
-    applyLanguage(langSelectEl.value, true);
-  });
 
   applyLanguage(currentLang, false);
   initRivePet();

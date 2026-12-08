@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import SwiftUI
 import WebKit
 
@@ -11,6 +12,7 @@ final class QuickLookPanel: NSPanel {
         switch clip.displayKind {
         case .link: return CGSize(width: 560, height: 590)
         case .image: return CGSize(width: 500, height: 480)
+        case .file: return CGSize(width: 540, height: 540)
         default: return CGSize(width: 440, height: 420)
         }
     }
@@ -115,7 +117,15 @@ final class WebPreviewController: NSObject, ObservableObject, WKNavigationDelega
         errorMessage = nil
         currentURL = url
         var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
-        request.setValue("zh-CN,zh;q=0.9,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        let acceptLang: String
+        switch AppLocalization.shared.currentCode {
+        case "zh-Hant": acceptLang = "zh-TW,zh-Hant;q=0.9,en;q=0.8"
+        case "en": acceptLang = "en-US,en;q=0.9"
+        case "ja": acceptLang = "ja-JP,ja;q=0.9,en;q=0.8"
+        case "ko": acceptLang = "ko-KR,ko;q=0.9,en;q=0.8"
+        default: acceptLang = "zh-CN,zh;q=0.9,en;q=0.8"
+        }
+        request.setValue(acceptLang, forHTTPHeaderField: "Accept-Language")
         webView.load(request)
     }
 
@@ -168,6 +178,29 @@ private struct WebPreviewRepresentable: NSViewRepresentable {
     let webView: WKWebView
     func makeNSView(context: Context) -> WKWebView { webView }
     func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+
+private struct NativeFileQuickLookView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> QLPreviewView {
+        let view = QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView()
+        view.autostarts = true
+        view.shouldCloseWithWindow = false
+        view.previewItem = url as NSURL
+        return view
+    }
+
+    func updateNSView(_ nsView: QLPreviewView, context: Context) {
+        if (nsView.previewItem as? URL) != url {
+            nsView.previewItem = url as NSURL
+            nsView.refreshPreviewItem()
+        }
+    }
+
+    static func dismantleNSView(_ nsView: QLPreviewView, coordinator: ()) {
+        nsView.close()
+    }
 }
 
 private struct LinkQuickLookBody: View {
@@ -426,6 +459,7 @@ struct HistoryPreview: View {
     var paste: ((Clip) -> Void)?
     @ViewState private var detail: ClipDetail?
     @ViewState private var revealSensitive = false
+    @ViewState private var selectedFileIndex = 0
     @Environment(\.woolAccent) private var accent
 
     var body: some View {
@@ -450,6 +484,7 @@ struct HistoryPreview: View {
         .shadow(color: .black.opacity(0.22), radius: 22, y: 10)
         .onAppear {
             revealSensitive = false
+            selectedFileIndex = 0
             detail = nil
             model.loadPreview(clip) { detail = $0 }
         }
@@ -523,47 +558,7 @@ struct HistoryPreview: View {
                     .padding(14)
             }
         case .files(let urls):
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(urls, id: \.self) { fileURL in
-                        HStack(spacing: 10) {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: fileURL.path))
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 28, height: 28)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(fileURL.lastPathComponent)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .lineLimit(1)
-                                Text(fileURL.path)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Color.quiet)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            Spacer()
-                            if let size = fileByteSize(fileURL) {
-                                Text(size)
-                                    .font(.system(size: 10.5))
-                                    .monospacedDigit()
-                                    .foregroundStyle(Color.quiet)
-                            }
-                            Button {
-                                model.openAddress(fileURL)
-                            } label: {
-                                Image(systemName: "folder")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color.quiet)
-                            }
-                            .buttonStyle(ClipboardActionStyle())
-                            .help(L("ql.revealInFinder"))
-                        }
-                        .padding(9)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                }
-                .padding(14)
-            }
+            filesQuickLookBody(urls)
         case let .sensitive(masked, raw, kind):
             VStack(spacing: 14) {
                 Image(systemName: revealSensitive ? "lock.open.fill" : "lock.shield.fill")
@@ -588,6 +583,105 @@ struct HistoryPreview: View {
             Text(L("ql.cannotPreview"))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.quiet)
+        }
+    }
+
+    @ViewBuilder
+    private func filesQuickLookBody(_ urls: [URL]) -> some View {
+        let safeIndex = min(max(0, selectedFileIndex), max(0, urls.count - 1))
+        let activeURL = urls.indices.contains(safeIndex) ? urls[safeIndex] : nil
+        let exists = activeURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+
+        VStack(spacing: 0) {
+            if urls.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(Array(urls.enumerated()), id: \.offset) { idx, fileURL in
+                            let selected = idx == safeIndex
+                            Button { selectedFileIndex = idx } label: {
+                                HStack(spacing: 5) {
+                                    Image(nsImage: NSWorkspace.shared.icon(forFile: fileURL.path))
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 14, height: 14)
+                                    Text(fileURL.lastPathComponent)
+                                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .foregroundStyle(selected ? accent.primary : Color.ink)
+                                .background(selected ? accent.wash : Color.primary.opacity(0.045),
+                                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(selected ? accent.border : .clear, lineWidth: 0.75)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+                Divider().opacity(0.5)
+            }
+
+            if let fileURL = activeURL {
+                HStack(spacing: 9) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: fileURL.path))
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 22, height: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(fileURL.lastPathComponent)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                        Text(fileURL.path)
+                            .font(.system(size: 10))
+                            .foregroundStyle(Color.quiet)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 6)
+                    if let size = fileByteSize(fileURL) {
+                        Text(size)
+                            .font(.system(size: 10.5))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.quiet)
+                    }
+                    Button {
+                        model.openAddress(fileURL)
+                    } label: {
+                        Image(systemName: "folder")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.quiet)
+                    }
+                    .buttonStyle(ClipboardActionStyle())
+                    .help(L("ql.revealInFinder"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.primary.opacity(0.025))
+
+                Divider().opacity(0.5)
+
+                if exists {
+                    NativeFileQuickLookView(url: fileURL)
+                        .id(fileURL)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "doc.questionmark")
+                            .font(.system(size: 26))
+                            .foregroundStyle(Color.quiet)
+                        Text(L("ql.cannotPreview"))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(Color.quiet)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
     }
 

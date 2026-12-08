@@ -177,7 +177,7 @@ struct StatusPopover: View {
                 Button { open(.stack) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "macwindow").font(.system(size: 12, weight: .medium))
-                        Text(L("popover.home")).font(.system(size: 11.5, weight: .medium))
+                        Text(L("popover.home")).font(.system(size: 11.5, weight: .medium)).lineLimit(1).fixedSize()
                     }
                     .foregroundStyle(Color.quiet)
                     .padding(.horizontal, 4)

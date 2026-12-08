@@ -160,7 +160,7 @@ struct WorkspaceView: View {
                     Color.black.opacity(0.18)
                         .ignoresSafeArea()
                         .onTapGesture { historyInteraction.preview = nil }
-                    let isLarge = clip.displayKind == .link || clip.displayKind == .image
+                    let isLarge = clip.displayKind == .link || clip.displayKind == .image || clip.displayKind == .file
                     HistoryPreview(model: model, clip: clip, close: { historyInteraction.preview = nil }, paste: paste)
                         .id(clip.id)
                         .frame(maxWidth: isLarge ? 780 : 560, maxHeight: isLarge ? 560 : 440)
@@ -342,6 +342,7 @@ struct WorkspaceView: View {
                 Text(item.title)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.ink : Color.ink.opacity(0.84))
+                    .lineLimit(1)
                 Spacer(minLength: 2)
                 sidebarBadge(for: item, selected: selected)
             }
@@ -387,6 +388,7 @@ struct WorkspaceView: View {
                 HStack(spacing: 7) {
                     Text(section.title)
                         .font(.system(size: 16, weight: .semibold))
+                        .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                     if let badge = toolbarCountBadge {
                         Text(badge)
