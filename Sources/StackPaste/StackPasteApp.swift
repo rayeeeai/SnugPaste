@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.action = #selector(statusClicked)
             button.sendAction(on: [.leftMouseUp])
             button.imagePosition = .imageLeading
-            button.setAccessibilityLabel("贴贴剪贴板")
+            button.setAccessibilityLabel(L("app.clipboard.title"))
             let input = StatusItemInput(frame: button.bounds)
             input.autoresizingMask = [.width, .height]
             input.primaryClick = { [weak self] in self?.statusClicked() }
@@ -101,6 +101,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }.store(in: &subscriptions)
         model.$displayPreferences.map(\.petPlacement).removeDuplicates().sink { [weak self] in self?.placePet($0) }
             .store(in: &subscriptions)
+        model.$displayPreferences.map(\.language).removeDuplicates().sink { [weak self] _ in
+            guard let self else { return }
+            self.installMenus()
+            self.statusItem?.button?.setAccessibilityLabel(L("app.clipboard.title"))
+            self.drawMenu(mode: self.model.data.mode)
+            self.window?.title = L("app.window.title")
+            self.statusPanel?.title = L("app.clipboard.title")
+            self.quickLookPanel?.title = L("app.quicklook.title")
+            self.petPanel?.title = L("app.pet.title")
+        }.store(in: &subscriptions)
         model.clipboardFeedback.sink { [weak self] action in
             DispatchQueue.main.async { self?.animateMenu(action) }
         }.store(in: &subscriptions)
@@ -146,7 +156,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func capture() {
         let app = NSWorkspace.shared.frontmostApplication
-        model.captureIfChanged(source: app?.localizedName ?? "系统剪贴板", bundle: app?.bundleIdentifier)
+        model.captureIfChanged(source: app?.localizedName ?? L("source.systemClipboard"), bundle: app?.bundleIdentifier)
     }
 
     private func handleGlobalShortcut(_ action: GlobalShortcutAction) {
@@ -183,8 +193,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.length = NSStatusItem.squareLength
         }
         button.toolTip = mode == .stack
-            ? "贴贴 · 栈模式（\(count) 项待粘贴 · 按住 ⌥ 点击切换模式）"
-            : "贴贴 · 传统模式（按住 ⌥ 点击切换模式）"
+            ? L("status.tooltip.stack", count)
+            : L("status.tooltip.classic")
     }
 
     private func animateMenu(_ action: ClipboardFeedback) {
@@ -256,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let size = PetSize.panel(scale: model.petScale)
             let panel = PetPanel(contentRect: NSRect(origin: .zero, size: size),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            panel.title = "小记"
+            panel.title = L("app.pet.title")
             panel.minSize = NSSize(width: 40, height: 40)
             panel.contentMinSize = NSSize(width: 40, height: 40)
             let petHost = DragHostingView(rootView: DesktopPet(model: model, contextControls: panel.controls,
@@ -329,22 +339,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         closeStatusPanel()
         let menu = NSMenu()
         let nextMode: PasteMode = model.data.mode == .stack ? .classic : .stack
-        menu.addItem(command("切换至\(nextMode.title)（⌥点击）", #selector(toggleModeAction)))
+        menu.addItem(command(L("menu.switchToMode", nextMode.title), #selector(toggleModeAction)))
         if model.data.mode == .stack {
             let nextOrder: StackOrder = model.data.stackOrder == .lifo ? .fifo : .lifo
-            menu.addItem(command("出栈顺序切换为\(nextOrder.shortTitle)", #selector(toggleOrderAction)))
+            menu.addItem(command(L("menu.switchOrderTo", nextOrder.shortTitle), #selector(toggleOrderAction)))
         }
         menu.addItem(.separator())
-        menu.addItem(command("打开主页", #selector(openManager)))
-        menu.addItem(command("回收站", #selector(openTrash)))
-        let undo = command("撤销上次操作", #selector(undo))
+        menu.addItem(command(L("menu.openMain"), #selector(openManager)))
+        menu.addItem(command(L("menu.trash"), #selector(openTrash)))
+        let undo = command(L("menu.undoLast"), #selector(undo))
         undo.isEnabled = model.canUndo
         menu.addItem(undo)
         menu.addItem(.separator())
-        menu.addItem(command(model.data.desktopPet ? "隐藏桌面小羊" : "显示桌面小羊", #selector(togglePet)))
-        menu.addItem(command("偏好设置…", #selector(openSettings)))
+        menu.addItem(command(model.data.desktopPet ? L("menu.pet.hide") : L("menu.pet.show"), #selector(togglePet)))
+        menu.addItem(command(L("menu.settings"), #selector(openSettings)))
         menu.addItem(.separator())
-        menu.addItem(command("退出贴贴", #selector(quit)))
+        menu.addItem(command(L("menu.quit"), #selector(quit)))
         menu.autoenablesItems = false
         return menu
     }
@@ -398,11 +408,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let anchorWindow = anchor.window
         let app = NSWorkspace.shared.frontmostApplication
         rememberPasteTarget(app)
-        model.refreshCurrentPreview(source: app?.localizedName ?? "系统剪贴板", bundle: app?.bundleIdentifier)
+        model.refreshCurrentPreview(source: app?.localizedName ?? L("source.systemClipboard"), bundle: app?.bundleIdentifier)
         let frame = anchor.panelFrame
         let panel = statusPanel ?? StatusPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                                backing: .buffered, defer: false)
-        panel.title = "贴贴剪贴板"
+        panel.title = L("app.clipboard.title")
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -463,7 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let frame = QuickLookPanel.placement(beside: anchorPanel.frame, screen: visibleArea, for: clip)
         let panel = quickLookPanel ?? QuickLookPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
                                                      backing: .buffered, defer: false)
-        panel.title = "贴贴快速预览"
+        panel.title = L("app.quicklook.title")
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -483,6 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         .id(clip.id)
         .frame(width: frame.width, height: frame.height)
         .environment(\.woolAccent, model.displayPreferences.accent)
+        .environment(\.locale, model.displayPreferences.language.locale)
 
         panel.contentViewController = NSHostingController(rootView: view)
         panel.setFrame(frame, display: true)
@@ -605,15 +616,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func pasteToOriginalCursor(_ clip: Clip) {
         guard let target = lastPasteTarget, !target.isTerminated else {
-            model.notify("请先在目标应用中放置输入光标。")
+            model.notify(L("notify.pasteNoCursor"))
             return
         }
         guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
-            model.notify("即时粘贴需要辅助功能权限，可在菜单中检查权限。")
+            model.notify(L("notify.pasteNeedAccess"))
             return
         }
         guard !model.keyboardStatus.secureInput else {
-            model.notify("安全输入期间无法发送即时粘贴。")
+            model.notify(L("notify.pasteSecureInput"))
             return
         }
         let request = UUID()
@@ -631,7 +642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func finishDirectPaste(_ clip: Clip, to target: NSRunningApplication, request: UUID, attempts: Int) {
         guard pasteRequest == request else { return }
         guard attempts > 0, !target.isTerminated else {
-            model.notify("无法切回原应用，请重新选择粘贴目标。")
+            model.notify(L("notify.pasteReactivateFailed"))
             return
         }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
@@ -670,7 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 backing: .buffered,
                 defer: false
             )
-            newWindow.title = "贴贴 · WoolClip"
+            newWindow.title = L("app.window.title")
             newWindow.titlebarAppearsTransparent = true
             newWindow.titleVisibility = .hidden
             newWindow.isOpaque = true
@@ -709,30 +720,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let picker = NSOpenPanel()
             picker.allowedContentTypes = [.json]
             picker.allowsMultipleSelection = false
-            picker.message = "选择贴贴备份或 PasteNow 导出的 JSON。"
-            picker.prompt = "导入"
+            picker.message = L("transfer.import.message")
+            picker.prompt = L("transfer.import.prompt")
             picker.begin { [weak self] response in
                 guard response == .OK, let url = picker.url, let self else { return }
                 do {
                     let archive = try ClipboardArchive.decode(Data(contentsOf: url, options: .mappedIfSafe))
                     let result = try self.model.importArchive(archive)
                     self.showWindow(.history)
-                    self.model.notify("已导入 \(result.added) 条剪贴记录" + (result.skipped == 0 ? "" : "，跳过 \(result.skipped) 条"))
-                } catch { self.showTransferError("导入失败", error: error) }
+                    let base = L("transfer.import.result", result.added)
+                    self.model.notify(result.skipped == 0 ? base : base + L("transfer.import.skipped", result.skipped))
+                } catch { self.showTransferError(L("transfer.import.failed"), error: error) }
             }
         case .exportFile:
             let saver = NSSavePanel()
             saver.allowedContentTypes = [.json]
-            saver.nameFieldStringValue = "StackPaste-Backup-\(Date().formatted(.iso8601.year().month().day())).json"
-            saver.message = "备份是明文 JSON，含剪贴记录和常用组件。请选择安全的存放位置。"
-            saver.prompt = "导出"
+            saver.nameFieldStringValue = "SnugPaste-Backup-\(Date().formatted(.iso8601.year().month().day())).json"
+            saver.message = L("transfer.export.message")
+            saver.prompt = L("transfer.export.prompt")
             saver.begin { [weak self] response in
                 guard response == .OK, let url = saver.url, let self else { return }
                 do {
                     let bytes = try self.model.exportArchive()
                     try bytes.write(to: url, options: .atomic)
-                    self.model.notify("备份已导出")
-                } catch { self.showTransferError("导出失败", error: error) }
+                    self.model.notify(L("transfer.export.done"))
+                } catch { self.showTransferError(L("transfer.export.failed"), error: error) }
             }
         }
     }
@@ -741,7 +753,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = error.localizedDescription
-        alert.addButton(withTitle: "关闭")
+        alert.addButton(withTitle: L("common.close"))
         alert.runModal()
     }
 
@@ -753,23 +765,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         keyboard.refresh()
         let report = model.keyboardStatus
         let alert = NSAlert()
-        alert.messageText = "贴贴的快捷键诊断"
-        let yes = { (passed: Bool) in passed ? "通过" : "未通过" }
-        alert.informativeText = """
-        输入监控：\(yes(report.listening))　辅助功能：\(yes(report.accessibility))
-        全局键盘监听：\(yes(report.tap))　已收到过 ⌘V：\(yes(report.sawPaste))
-        安全输入：\(report.secureInput ? "正在使用，可能拦截按键" : "未开启")
-        剪贴板读取：\(model.clipboardDenied ? "已拒绝" : "未被系统拒绝")
-
-        本次运行的 App
-        \(Bundle.main.bundleURL.path)
-
-        如果设置中已打开，但这里仍是未通过，请对照路径移除旧的贴贴条目，重新添加当前这份 App，然后退出再打开。
-        """
-        alert.addButton(withTitle: "输入监控")
-        alert.addButton(withTitle: "辅助功能")
-        if model.clipboardDenied { alert.addButton(withTitle: "剪贴板设置") }
-        alert.addButton(withTitle: "关闭")
+        alert.messageText = L("diag.title")
+        let yes = { (passed: Bool) in passed ? L("diag.pass") : L("diag.fail") }
+        alert.informativeText = L(
+            "diag.body",
+            yes(report.listening),
+            yes(report.accessibility),
+            yes(report.tap),
+            yes(report.sawPaste),
+            report.secureInput ? L("diag.secure.on") : L("diag.secure.off"),
+            model.clipboardDenied ? L("diag.clip.denied") : L("diag.clip.ok"),
+            Bundle.main.bundleURL.path
+        )
+        alert.addButton(withTitle: L("diag.btn.inputMonitoring"))
+        alert.addButton(withTitle: L("diag.btn.accessibility"))
+        if model.clipboardDenied { alert.addButton(withTitle: L("diag.btn.clipboard")) }
+        alert.addButton(withTitle: L("common.close"))
         if #available(macOS 14, *) { NSApp.activate() }
         else { NSApp.activate(ignoringOtherApps: true) }
         let result = alert.runModal()
@@ -788,24 +799,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func installMenus() {
         let bar = NSMenu()
         let app = NSMenuItem()
-        app.submenu = NSMenu(title: "贴贴")
-        app.submenu?.addItem(command("打开主窗口", #selector(openManager)))
-        app.submenu?.addItem(command("偏好设置…", #selector(openSettings), key: ","))
+        app.submenu = NSMenu(title: L("app.name"))
+        app.submenu?.addItem(command(L("menu.main.openWindow"), #selector(openManager)))
+        app.submenu?.addItem(command(L("menu.settings"), #selector(openSettings), key: ","))
         app.submenu?.addItem(.separator())
-        app.submenu?.addItem(command("退出贴贴", #selector(quit), key: "q"))
+        app.submenu?.addItem(command(L("menu.quit"), #selector(quit), key: "q"))
         bar.addItem(app)
 
         let edit = NSMenuItem()
-        let menu = NSMenu(title: "编辑")
+        let menu = NSMenu(title: L("menu.edit"))
         edit.submenu = menu
-        menu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = menu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "z")
+        menu.addItem(withTitle: L("menu.edit.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = menu.addItem(withTitle: L("menu.edit.redo"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(.separator())
-        menu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        menu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        menu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        menu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        menu.addItem(withTitle: L("menu.edit.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: L("menu.edit.copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: L("menu.edit.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: L("menu.edit.selectAll"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         bar.addItem(edit)
         NSApp.mainMenu = bar
     }

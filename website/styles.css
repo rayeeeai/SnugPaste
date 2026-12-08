@@ -1,5 +1,5 @@
 /* ==========================================================================
-   贴贴 · WoolClip — Apple-Style Product Landing Page Design System
+   贴贴 · SnugPaste — Apple-Style Product Landing Page Design System
    Refined Light & Dark Materials, SF Typography, Tactile Micro-Interactions
    ========================================================================== */
 
@@ -218,6 +218,35 @@ a {
 .icon-toggle:hover {
   background: var(--bg-subtle-hover);
   transform: scale(1.04);
+}
+
+.lang-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.lang-switcher:hover {
+  background: var(--bg-subtle-hover);
+  color: var(--ink);
+}
+
+.lang-switcher select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  padding-right: 2px;
 }
 
 /* ==========================================================================
@@ -2125,5 +2154,10 @@ a {
   .classify-demo,
   .ql-mini-cards {
     grid-template-columns: 1fr;
+  }
+
+  .nav-brand .brand-en,
+  .nav-video-btn {
+    display: none;
   }
 }

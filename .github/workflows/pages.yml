@@ -1,4 +1,4 @@
-name: Deploy WoolClip Landing Page to GitHub Pages
+name: Deploy SnugPaste Landing Page to GitHub Pages
 
 on:
   push:

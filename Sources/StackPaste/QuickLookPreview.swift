@@ -181,8 +181,9 @@ private struct LinkQuickLookBody: View {
     @Environment(\.woolAccent) private var accent
 
     private enum WebViewMode: String, CaseIterable, Identifiable {
-        case webpage = "网页", source = "链接"
+        case webpage, source
         var id: Self { self }
+        var title: String { self == .webpage ? L("ql.tab.webpage") : L("ql.tab.source") }
     }
 
     init(url: URL, rawText: String, clip: Clip, model: ClipboardModel, close: @escaping () -> Void) {
@@ -201,14 +202,14 @@ private struct LinkQuickLookBody: View {
             // Safari-style compact navigation header
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
-                    navButton("chevron.left", title: "后退", disabled: !controller.canGoBack || viewMode == .source) {
+                    navButton("chevron.left", title: L("ql.nav.back"), disabled: !controller.canGoBack || viewMode == .source) {
                         controller.goBack()
                     }
-                    navButton("chevron.right", title: "前进", disabled: !controller.canGoForward || viewMode == .source) {
+                    navButton("chevron.right", title: L("ql.nav.forward"), disabled: !controller.canGoForward || viewMode == .source) {
                         controller.goForward()
                     }
                     navButton(controller.isLoading ? "xmark" : "arrow.clockwise",
-                              title: controller.isLoading ? "停止加载" : "重新加载",
+                              title: controller.isLoading ? L("ql.nav.stop") : L("ql.nav.reload"),
                               disabled: viewMode == .source) {
                         if controller.isLoading { controller.stop() } else { controller.reload() }
                     }
@@ -242,7 +243,7 @@ private struct LinkQuickLookBody: View {
                     ForEach(WebViewMode.allCases) { mode in
                         let active = viewMode == mode
                         Button { viewMode = mode } label: {
-                            Text(mode.rawValue)
+                            Text(mode.title)
                                 .font(.system(size: 10.5, weight: active ? .semibold : .regular))
                                 .foregroundStyle(active ? Color.ink : Color.quiet)
                                 .padding(.horizontal, 7)
@@ -256,7 +257,7 @@ private struct LinkQuickLookBody: View {
                 .padding(2)
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-                navButton("safari", title: "在默认浏览器中打开", disabled: false) {
+                navButton("safari", title: L("ql.nav.openBrowser"), disabled: false) {
                     model.openAddress(controller.currentURL)
                 }
 
@@ -266,8 +267,8 @@ private struct LinkQuickLookBody: View {
                         .foregroundStyle(Color.quiet)
                 }
                 .buttonStyle(.plain)
-                .help("关闭预览（空格或 Esc）")
-                .accessibilityLabel("关闭预览")
+                .help(L("ql.close.help"))
+                .accessibilityLabel(L("ql.close.a11y"))
             }
             .padding(.horizontal, 12)
             .frame(height: 42)
@@ -299,7 +300,7 @@ private struct LinkQuickLookBody: View {
                         if controller.isLoading && controller.progress < 0.15 {
                             VStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
-                                Text("正在载入网页预览…")
+                                Text(L("ql.loadingWeb"))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(Color.quiet)
                             }
@@ -319,7 +320,7 @@ private struct LinkQuickLookBody: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("完整链接").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.quiet)
+                    Text(L("ql.fullUrl")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.quiet)
                     Text(rawText)
                         .font(.system(size: 12.5, design: .monospaced))
                         .textSelection(.enabled)
@@ -330,11 +331,11 @@ private struct LinkQuickLookBody: View {
                 }
                 if let host = components?.host {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("地址解析").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.quiet)
+                        Text(L("ql.urlBreakdown")).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.quiet)
                         VStack(alignment: .leading, spacing: 7) {
-                            infoRow("域名", value: host)
+                            infoRow(L("ql.domain"), value: host)
                             if let path = components?.path, !path.isEmpty, path != "/" {
-                                infoRow("路径", value: path)
+                                infoRow(L("ql.path"), value: path)
                             }
                             if let items = components?.queryItems, !items.isEmpty {
                                 Divider().opacity(0.5)
@@ -371,7 +372,7 @@ private struct LinkQuickLookBody: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 28))
                 .foregroundStyle(Color.quiet)
-            Text("网页预览暂不可用")
+            Text(L("ql.webUnavailable"))
                 .font(.system(size: 14, weight: .semibold))
             Text(message)
                 .font(.system(size: 11.5))
@@ -389,9 +390,9 @@ private struct LinkQuickLookBody: View {
                 .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .frame(maxWidth: 360)
             HStack(spacing: 10) {
-                Button("重试") { controller.reload() }
+                Button(L("common.retry")) { controller.reload() }
                     .controlSize(.small)
-                Button("在浏览器中打开") { model.openAddress(url) }
+                Button(L("ql.openInBrowser")) { model.openAddress(url) }
                     .buttonStyle(.borderedProminent)
                     .tint(accent.buttonFill)
                     .controlSize(.small)
@@ -470,7 +471,7 @@ struct HistoryPreview: View {
                             .background(Color.primary.opacity(0.06), in: Capsule())
                     }
                 }
-                Text("\(clip.source) · \(clip.sourceDevice ?? "设备未知") · \(clip.date.formatted(date: .omitted, time: .shortened))")
+                Text("\(clip.source) · \(clip.sourceDevice ?? L("device.unknown")) · \(clip.date.formatted(date: .omitted, time: .shortened))")
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.quiet)
                     .lineLimit(1)
@@ -482,8 +483,8 @@ struct HistoryPreview: View {
                     .foregroundStyle(Color.quiet)
             }
             .buttonStyle(.plain)
-            .help("关闭预览（空格或 Esc）")
-            .accessibilityLabel("关闭预览")
+            .help(L("ql.close.help"))
+            .accessibilityLabel(L("ql.close.a11y"))
         }
         .padding(.horizontal, 14)
         .frame(height: 46)
@@ -495,7 +496,7 @@ struct HistoryPreview: View {
         case .none:
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("正在准备预览…").font(.system(size: 11.5)).foregroundStyle(Color.quiet)
+                Text(L("ql.preparing")).font(.system(size: 11.5)).foregroundStyle(Color.quiet)
             }
         case let .text(text, isCode, colorSwatch):
             if let nsColor = colorSwatch {
@@ -555,7 +556,7 @@ struct HistoryPreview: View {
                                     .foregroundStyle(Color.quiet)
                             }
                             .buttonStyle(ClipboardActionStyle())
-                            .help("在 Finder 中显示")
+                            .help(L("ql.revealInFinder"))
                         }
                         .padding(9)
                         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -574,17 +575,17 @@ struct HistoryPreview: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                Text("\(kind.title)已开启防窥保护")
+                Text(L("ql.sensitiveProtected", kind.title))
                     .font(.system(size: 11.5))
                     .foregroundStyle(Color.quiet)
-                Button(revealSensitive ? "隐藏原文" : "显示原文") {
+                Button(revealSensitive ? L("ql.hideOriginal") : L("ql.showOriginal")) {
                     revealSensitive.toggle()
                 }
                 .controlSize(.small)
             }
             .padding(24)
         case .web, .unavailable:
-            Text("无法预览此内容")
+            Text(L("ql.cannotPreview"))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.quiet)
         }
@@ -626,26 +627,26 @@ struct HistoryPreview: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             if case let .text(text, _, _) = detail, text.contains(where: \.isNewline) {
-                Button("合并换行复制") {
+                Button(L("ql.btn.mergeLines")) {
                     model.copyMergedLines(clip)
                     close()
                 }
                 .controlSize(.small)
-                .help("去除 PDF 复制产生的多余硬换行")
+                .help(L("ql.btn.mergeLines.help"))
             }
-            Button("复制") {
+            Button(L("common.copy")) {
                 model.copyClip(clip)
                 close()
             }
             .controlSize(.small)
             if !model.data.stack.contains(clip.id) {
-                Button("放到栈顶") {
+                Button(L("ql.btn.queueTop")) {
                     model.queueClip(clip)
                 }
                 .controlSize(.small)
             }
             if let paste {
-                Button("直接粘贴") {
+                Button(L("ql.btn.pasteNow")) {
                     close()
                     paste(clip)
                 }
@@ -661,19 +662,19 @@ struct HistoryPreview: View {
     private var footerMetadata: String {
         switch detail {
         case .web:
-            return "无痕预览 · ↑↓ 切换 · 空格关闭"
+            return L("ql.footer.web")
         case let .text(text, _, _):
             let lines = text.split(whereSeparator: \.isNewline).count
-            return "\(text.count) 字 · \(max(1, lines)) 行 · ↑↓ 切换"
+            return L("ql.footer.text", text.count, max(1, lines))
         case let .image(_, size):
-            if let size { return "\(Int(size.width)) × \(Int(size.height)) px · ↑↓ 切换" }
-            return "图片预览 · ↑↓ 切换"
+            if let size { return L("ql.footer.imageSize", Int(size.width), Int(size.height)) }
+            return L("ql.footer.image")
         case .files(let urls):
-            return "\(urls.count) 个文件 · ↑↓ 切换"
+            return L("ql.footer.files", urls.count)
         case .sensitive:
-            return "敏感内容 · 空格关闭"
+            return L("ql.footer.sensitive")
         default:
-            return "↑↓ 切换 · 空格关闭"
+            return L("ql.footer.default")
         }
     }
 

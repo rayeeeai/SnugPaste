@@ -72,11 +72,13 @@ final class ClipboardModel: ObservableObject {
     init(board: NSPasteboard = .general, preview: Bool = false, storage: ClipStorage? = nil) {
         self.board = board
         self.preview = preview
-        localDevice = preview ? "示例 Mac" : Host.current().localizedName ?? "此 Mac"
         let savedScale = preview ? 1 : (UserDefaults.standard.object(forKey: "StackPaste.DesktopPetScale") as? Double ?? 1)
         petScale = PetSize.clamp(savedScale)
         let displayData = preview ? nil : UserDefaults.standard.data(forKey: "StackPaste.DisplayPreferences")
-        displayPreferences = displayData.flatMap { try? JSONDecoder().decode(DisplayPreferences.self, from: $0) } ?? DisplayPreferences()
+        let loadedDisplay = displayData.flatMap { try? JSONDecoder().decode(DisplayPreferences.self, from: $0) } ?? DisplayPreferences()
+        AppLocalization.shared.setLanguage(loadedDisplay.language)
+        displayPreferences = loadedDisplay
+        localDevice = preview ? L("device.sample") : Host.current().localizedName ?? L("device.thisMac")
         self.storage = storage
         observedCount = board.changeCount
         loadLibrary()
@@ -115,7 +117,7 @@ final class ClipboardModel: ObservableObject {
             _ = purgeExpiredTrash()
         } catch {
             vaultAvailable = false
-            notify("无法打开本机资料库，请解锁登录钥匙串后重试。", persistent: true)
+            notify(L("notify.vaultLocked"), persistent: true)
         }
     }
 
@@ -149,6 +151,10 @@ final class ClipboardModel: ObservableObject {
         if !preview { UserDefaults.standard.set(scale, forKey: "StackPaste.DesktopPetScale") }
     }
 
+    func setLanguage(_ language: AppLanguage) {
+        AppLocalization.shared.setLanguage(language)
+        updateDisplay { $0.language = language }
+    }
     func setPetPlacement(_ placement: PetPlacement) { updateDisplay { $0.petPlacement = placement } }
     func setWorkspaceTheme(_ theme: WorkspaceTheme) { updateDisplay { $0.theme = theme } }
     func setAccentTheme(_ accent: AccentTheme) { updateDisplay { $0.accent = accent } }
@@ -180,7 +186,7 @@ final class ClipboardModel: ObservableObject {
         var updated = data
         updated.splitRule = rule
         if commit(updated) {
-            notify(rule == .off ? "已关闭自动拆分" : "自动拆分已设为：\(rule.title)")
+            notify(rule == .off ? L("notify.splitOff") : L("notify.splitSet", rule.title))
         }
     }
 
@@ -240,9 +246,9 @@ final class ClipboardModel: ObservableObject {
         if commit(updated) {
             let purged = purgeExpiredTrash()
             if purged > 0 {
-                notify("回收站定时倾倒已设为「\(policy.shortTitle)」，已清理 \(purged) 条过期记录")
+                notify(L("notify.trashPolicyPurged", policy.shortTitle, purged))
             } else {
-                notify("回收站定时倾倒已设为「\(policy.shortTitle)」")
+                notify(L("notify.trashPolicySet", policy.shortTitle))
             }
         }
     }
@@ -274,7 +280,7 @@ final class ClipboardModel: ObservableObject {
         var updated = data
         updated.stackOrder = order
         if commit(updated) {
-            notify("出栈顺序已切换为\(order.shortTitle)")
+            notify(L("notify.orderSwitched", order.shortTitle))
         }
     }
 
@@ -355,7 +361,7 @@ final class ClipboardModel: ObservableObject {
         updated.history[index].pinned = next ? true : nil
         if commit(updated) {
             if currentClip?.id == id { currentClip = updated.history[index] }
-            notify(next ? "已收藏该记录" : "已取消收藏")
+            notify(next ? L("notify.pinned") : L("notify.unpinned"))
         }
     }
 
@@ -395,7 +401,7 @@ final class ClipboardModel: ObservableObject {
             let owner = payload.sourceBundle.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
             let label = owner.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String }
                 ?? owner?.deletingPathExtension().lastPathComponent ?? source
-            let device = payload.fromUniversalClipboard ? "通用剪贴板 · 设备未知" : localDevice
+            let device = payload.fromUniversalClipboard ? L("device.universal") : localDevice
             let fp = payload.contentFingerprint
 
             // Run-length consecutive merging: ONLY merge when immediately repeating the exact same content
@@ -435,7 +441,7 @@ final class ClipboardModel: ObservableObject {
                 classicPayload = payload
                 classicClip = clip
                 if isConsecutiveCopy {
-                    pendingMessage = "已合并连续重复复制（共 \(clip.totalCopies) 次）"
+                    pendingMessage = L("notify.mergedCopies", clip.totalCopies)
                 }
             } else if !lines.isEmpty {
                 insertOrdered(lines, into: &updated, keepExistingBlock: clip.fingerprint, respectOrder: true)
@@ -455,7 +461,7 @@ final class ClipboardModel: ObservableObject {
                         let nextUses = min(WorkspaceData.pasteLimit, updated.uses(for: adjID) + 1)
                         updated.setUses(nextUses, for: adjID)
                         pendingHUD = HUDNotice(icon: "plus.circle.fill", mode: .stack,
-                                               title: "粘贴次数 +1（共 ×\(nextUses)）", subtitle: clip.title)
+                                               title: L("hud.usesIncremented", nextUses), subtitle: clip.title)
                     case .appendNew:
                         let child = Clip(payload: payload, source: label, bundle: payload.sourceBundle ?? bundle,
                                          date: .now, parentCopyID: clip.id, sourceDevice: device, copiedInMode: .stack)
@@ -463,9 +469,9 @@ final class ClipboardModel: ObservableObject {
                         appendSingle(child.id, into: &updated)
                         extraStored = [(child, payload)]
                         pendingHUD = HUDNotice(icon: "square.stack.3d.up.fill", mode: .stack,
-                                               title: "已作为独立新项入栈", subtitle: clip.title)
+                                               title: L("hud.pushedSeparate"), subtitle: clip.title)
                     case .deduplicate:
-                        pendingMessage = "已防误触去重（保持 ×\(updated.uses(for: adjID))）"
+                        pendingMessage = L("notify.deduped", updated.uses(for: adjID))
                     }
                 } else if updated.stack.contains(clip.id) {
                     // Edge case: consecutive copy after user manually reordered clip.id deeper in stack
@@ -499,8 +505,8 @@ final class ClipboardModel: ObservableObject {
         captureIfChanged(source: source, bundle: bundle)
         guard data.mode == .classic, currentClip == nil, !clipboardDenied, vaultAvailable,
               case .payload(let payload) = ClipboardPayload.inspect(board) else { return }
-        let clip = Clip(payload: payload, source: "系统剪贴板", bundle: payload.sourceBundle,
-                        sourceDevice: payload.fromUniversalClipboard ? "通用剪贴板 · 设备未知" : nil,
+        let clip = Clip(payload: payload, source: L("source.systemClipboard"), bundle: payload.sourceBundle,
+                        sourceDevice: payload.fromUniversalClipboard ? L("device.universal") : nil,
                         copiedInMode: .classic)
         latestPayload = payload
         currentClip = clip
@@ -520,8 +526,8 @@ final class ClipboardModel: ObservableObject {
         if data.mode == .classic && classicPayload == nil && !clipboardDenied {
             if case .payload(let payload) = ClipboardPayload.inspect(board) {
                 classicPayload = payload
-                classicClip = currentClip ?? Clip(payload: payload, source: "系统剪贴板", bundle: payload.sourceBundle,
-                                                  sourceDevice: payload.fromUniversalClipboard ? "通用剪贴板 · 设备未知" : nil,
+                classicClip = currentClip ?? Clip(payload: payload, source: L("source.systemClipboard"), bundle: payload.sourceBundle,
+                                                  sourceDevice: payload.fromUniversalClipboard ? L("device.universal") : nil,
                                                   copiedInMode: .classic)
             }
         }
@@ -541,23 +547,32 @@ final class ClipboardModel: ObservableObject {
                 restoreClipboard()
             }
             if announce {
-                let subtitle = restoredTitle.map { "已恢复原剪贴板：\($0)" } ?? "使用系统剪贴板"
-                hudNotices.send(HUDNotice(icon: "doc.on.clipboard", mode: .classic, title: "传统模式", subtitle: subtitle))
+                let subtitle = restoredTitle.map { L("hud.classicRestored", $0) } ?? L("hud.classicDefault")
+                hudNotices.send(HUDNotice(icon: "doc.on.clipboard", mode: .classic, title: L("mode.classic"), subtitle: subtitle))
             }
         } else if announce {
-            let subtitle = data.stack.isEmpty ? "复制内容即可入栈（\(data.stackOrder.title)）"
-                : "待粘贴 \(data.stack.count) 项 · \(data.stackOrder.title)"
-            hudNotices.send(HUDNotice(icon: "square.stack.3d.up.fill", mode: .stack, title: "栈模式", subtitle: subtitle))
+            let subtitle = data.stack.isEmpty ? L("hud.stackEmptyHint", data.stackOrder.title)
+                : L("hud.stackCount", data.stack.count, data.stackOrder.title)
+            hudNotices.send(HUDNotice(icon: "square.stack.3d.up.fill", mode: .stack, title: L("mode.stack"), subtitle: subtitle))
         }
     }
 
     // The event tap keeps the original Cmd-V. Prepare the board before that event reaches the app.
     @discardableResult
-    func preparePaste(source: String, bundle: String? = nil) -> PasteDecision {
+    func preparePaste(source: String, bundle: String? = nil,
+                      targetVerdict: ((ClipboardKind?) -> PasteTargetVerdict)? = nil) -> PasteDecision {
         guard vaultAvailable, data.mode == .stack, !clipboardDenied else { return .system }
         let count = board.changeCount
         if count != observedCount { captureIfChanged(source: source, bundle: bundle) }
         if manuallyStagedCount == count {
+            if let verdict = targetVerdict?(currentClip?.displayKind), verdict == .notEditable {
+                DispatchQueue.main.async { [weak self] in
+                    self?.hudNotices.send(HUDNotice(icon: "text.cursor", mode: .stack,
+                                                    title: L("hud.noCursorTitle"),
+                                                    subtitle: L("hud.noCursorSub")))
+                }
+                return .blocked
+            }
             manuallyStagedCount = nil
             clipboardFeedback.send(.paste)
             return .prepared
@@ -565,8 +580,17 @@ final class ClipboardModel: ObservableObject {
         guard !bypassCurrent else { return .system }
         guard let id = data.stack.last else {
             DispatchQueue.main.async { [weak self] in
-                self?.hudNotices.send(HUDNotice(icon: "tray", mode: .stack, title: "粘贴栈已空",
-                                                subtitle: "复制新内容或切换至传统模式"))
+                self?.hudNotices.send(HUDNotice(icon: "tray", mode: .stack, title: L("hud.stackEmptyTitle"),
+                                                subtitle: L("hud.stackEmptySub")))
+            }
+            return .blocked
+        }
+        let topKind = record(id)?.displayKind
+        if let verdict = targetVerdict?(topKind), verdict == .notEditable {
+            DispatchQueue.main.async { [weak self] in
+                self?.hudNotices.send(HUDNotice(icon: "text.cursor", mode: .stack,
+                                                title: L("hud.noCursorTitle"),
+                                                subtitle: L("hud.noCursorSub")))
             }
             return .blocked
         }
@@ -582,7 +606,7 @@ final class ClipboardModel: ObservableObject {
 
     func stageTopForStandardPaste() -> Bool {
         let app = NSWorkspace.shared.frontmostApplication
-        captureIfChanged(source: app?.localizedName ?? "系统剪贴板", bundle: app?.bundleIdentifier)
+        captureIfChanged(source: app?.localizedName ?? L("source.systemClipboard"), bundle: app?.bundleIdentifier)
         guard data.mode == .stack, let id = data.stack.last,
               let clip = data.history.first(where: { $0.id == id }), let payload = fetch(id),
               let selection = pasteRepresentation(payload) else { return false }
@@ -593,13 +617,13 @@ final class ClipboardModel: ObservableObject {
         }
         manuallyStagedCount = observedCount
         consumeUse(id, bytes: payload.byteCount)
-        notify("已取出，请在目标应用按 ⌘V")
+        notify(L("notify.stagedTop"))
         return true
     }
 
     private func pasteRepresentation(_ payload: ClipboardPayload) -> ClipboardPayload? {
         let selection = payload.forPaste(style: data.pasteTextStyle)
-        if selection == nil { notify("这项没有可用的纯文本。可在设置里选择保留格式。") }
+        if selection == nil { notify(L("notify.noPlainTextForPaste")) }
         return selection
     }
 
@@ -623,7 +647,7 @@ final class ClipboardModel: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.petActions.send(.discard)
-            if !wasFull && self.trashIsFull { self.notify("回收站项目较多，可按需倾倒。") }
+            if !wasFull && self.trashIsFull { self.notify(L("notify.trashNearlyFull")) }
             if shouldAutoReturn {
                 self.autoReturnWork?.cancel()
                 let work = DispatchWorkItem { [weak self] in
@@ -631,9 +655,9 @@ final class ClipboardModel: ObservableObject {
                           self.data.autoReturnToClassicWhenEmpty else { return }
                     self.setMode(.classic, announce: false)
                     self.hudNotices.send(HUDNotice(icon: "checkmark.circle.fill", mode: .classic,
-                                                   title: "栈已贴完 · 自动切回传统模式",
+                                                   title: L("hud.autoReturnedTitle"),
                                                    subtitle: self.data.modeSwitchPolicy == .isolate && self.classicClip != nil
-                                                       ? "已恢复原剪贴板" : nil))
+                                                       ? L("hud.autoReturnedSub") : nil))
                 }
                 self.autoReturnWork = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
@@ -657,7 +681,7 @@ final class ClipboardModel: ObservableObject {
             try storage.save(data)
             writePending = false
         } catch {
-            notify("出栈状态暂无法写入磁盘。", persistent: true)
+            notify(L("notify.diskSaveError"), persistent: true)
         }
     }
 
@@ -694,7 +718,7 @@ final class ClipboardModel: ObservableObject {
            let targetKey = fingerprint(for: target),
            fingerprint(for: topID) == targetKey {
             guard updated.uses(for: topID) < WorkspaceData.pasteLimit else {
-                notify("栈顶相同内容已达到粘贴次数上限。")
+                notify(L("notify.pasteLimitReached"))
                 return
             }
             updated.setUses(updated.uses(for: topID) + 1, for: topID)
@@ -704,11 +728,11 @@ final class ClipboardModel: ObservableObject {
         if commit(updated) {
             if currentClip?.id == target { manuallyStagedCount = nil }
             petActions.send(.recover)
-            notify("便签已放回栈顶")
+            notify(L("notify.restoredToTop"))
             if announce {
-                let title = record(target)?.title ?? "已恢复出栈项"
+                let title = record(target)?.title ?? L("hud.restoredFallbackTitle")
                 hudNotices.send(HUDNotice(icon: "arrow.uturn.backward.circle.fill", mode: data.mode,
-                                          title: "已放回栈顶", subtitle: title))
+                                          title: L("hud.restoredToTopTitle"), subtitle: title))
             }
         }
     }
@@ -719,12 +743,12 @@ final class ClipboardModel: ObservableObject {
             undoPop(id)
             return
         }
-        pushUndo("从回收站恢复")
+        pushUndo(L("undo.restoreTrashOne"))
         var updated = data
         updated.trash.removeAll { $0.id == id }
         if commit(updated) {
             petActions.send(.recover)
-            notify("已恢复到复制历史")
+            notify(L("notify.restoredToHistory"))
         }
     }
 
@@ -732,7 +756,7 @@ final class ClipboardModel: ObservableObject {
         let targetSet = Set(ids)
         let notes = data.trash.filter { targetSet.contains($0.id) }
         guard !notes.isEmpty else { return }
-        pushUndo("从回收站恢复 \(notes.count) 项")
+        pushUndo(L("undo.restoreTrashMany", notes.count))
         var updated = data
         for note in notes {
             updated.trash.removeAll { $0.id == note.id }
@@ -742,7 +766,7 @@ final class ClipboardModel: ObservableObject {
         }
         if commit(updated) {
             petActions.send(.recover)
-            notify("已从回收站恢复 \(notes.count) 项")
+            notify(L("notify.restoredMany", notes.count))
         }
     }
 
@@ -760,10 +784,10 @@ final class ClipboardModel: ObservableObject {
             }
             if commit(updated) {
                 petActions.send(.recover)
-                notify("已撤销：\(snapshot.label)")
+                notify(L("notify.undone", snapshot.label))
                 if announce {
                     hudNotices.send(HUDNotice(icon: "arrow.uturn.backward.circle.fill", mode: data.mode,
-                                              title: "已撤销", subtitle: snapshot.label))
+                                              title: L("hud.undoneTitle"), subtitle: snapshot.label))
                 }
                 return true
             }
@@ -791,7 +815,7 @@ final class ClipboardModel: ObservableObject {
             }
         }
         guard !orderedUnique.isEmpty else { return 0 }
-        let label = fromStackOnly ? "移出粘贴栈 \(orderedUnique.count) 项" : "删除 \(orderedUnique.count) 项"
+        let label = fromStackOnly ? L("undo.removeFromStackMany", orderedUnique.count) : L("undo.deleteMany", orderedUnique.count)
         pushUndo(label)
 
         let wasFull = trashIsFull
@@ -812,11 +836,11 @@ final class ClipboardModel: ObservableObject {
             return 0
         }
         petActions.send(.discard)
-        let suffix = !wasFull && trashIsFull ? "（回收站项目较多，可按需清理）" : "（按 ⌘Z 可撤销）"
+        let suffix = !wasFull && trashIsFull ? L("notify.trashHintFull") : L("notify.trashHintUndo")
         if fromStackOnly {
-            notify("已移出 \(orderedUnique.count) 项到回收站\(suffix)")
+            notify(L("notify.movedOutToTrash", orderedUnique.count, suffix))
         } else {
-            notify("已将 \(orderedUnique.count) 项移入回收站\(suffix)")
+            notify(L("notify.movedToTrash", orderedUnique.count, suffix))
         }
         return orderedUnique.count
     }
@@ -840,7 +864,7 @@ final class ClipboardModel: ObservableObject {
         guard commit(updated) else { return 0 }
         purgedHistoryIDs.forEach { storage?.removePayload($0) }
         pruneUndoHistory(removing: purgedHistoryIDs)
-        notify("已从回收站彻底清除 \(notes.count) 项")
+        notify(L("notify.purgedMany", notes.count))
         return notes.count
     }
 
@@ -868,7 +892,7 @@ final class ClipboardModel: ObservableObject {
             removedFromHistory.forEach { storage?.removePayload($0) }
             pruneUndoHistory(removing: removedFromHistory)
             undoStack.removeAll()
-            notify(deleteFromHistory ? "已倾倒回收站并永久删除相关记录" : "已倾倒回收站（已删除项已清除，出栈历史已保留）")
+            notify(deleteFromHistory ? L("notify.emptiedTrashAll") : L("notify.emptiedTrashKeep"))
         }
     }
 
@@ -876,13 +900,13 @@ final class ClipboardModel: ObservableObject {
         guard let count = overlayCount else { return }
         overlayCount = nil
         guard board.changeCount == count, let payload = latestPayload else { return }
-        if !payload.write(to: board) { notify("无法恢复系统剪贴板。") }
+        if !payload.write(to: board) { notify(L("notify.restoreClipboardFailed")) }
         observedCount = board.changeCount
     }
 
     func removeFromStack(_ id: UUID) {
         guard data.stack.contains(id) else { return }
-        pushUndo("移出粘贴栈")
+        pushUndo(L("undo.removeFromStackOne"))
         var updated = data
         updated.removeFromStack(id)
         if !commit(updated) { _ = undoStack.popLast() }
@@ -890,14 +914,14 @@ final class ClipboardModel: ObservableObject {
 
     func clearStack() {
         guard !data.stack.isEmpty else { return }
-        pushUndo("清空粘贴栈（\(data.stack.count) 项）")
+        pushUndo(L("undo.clearStack", data.stack.count))
         var updated = data
         updated.stack.removeAll()
         updated.remainingUses.removeAll()
         if commit(updated) {
             manuallyStagedCount = nil
             restoreClipboard()
-            notify("已清空粘贴栈（按 ⌘Z 可撤销）")
+            notify(L("notify.clearedStack"))
         } else {
             _ = undoStack.popLast()
         }
@@ -994,7 +1018,7 @@ final class ClipboardModel: ObservableObject {
     func stageDirectPaste(_ clip: Clip) -> Bool {
         captureIfChanged(source: externalSource)
         guard !clipboardDenied, !bypassCurrent else {
-            notify("当前剪贴板受保护或不可访问。")
+            notify(L("notify.clipboardProtected"))
             return false
         }
         let current = currentClip?.id == clip.id ? latestPayload : nil
@@ -1077,7 +1101,7 @@ final class ClipboardModel: ObservableObject {
             return commit(updated)
         }
         let address = suppliedAddress == originalAddress && payload != draft.original ? nil : suppliedAddress
-        let clip = Clip(payload: payload, source: draft.clip?.source ?? "贴贴",
+        let clip = Clip(payload: payload, source: draft.clip?.source ?? L("app.name"),
                         bundle: draft.clip?.sourceBundle ?? Bundle.main.bundleIdentifier, address: address,
                         sourceDevice: draft.clip?.sourceDevice ?? localDevice, copiedInMode: .stack)
         let duplicate = pendingMatch(clip.fingerprint, excluding: draft.clip?.id)
@@ -1109,9 +1133,9 @@ final class ClipboardModel: ObservableObject {
               writeCopy(payload, preview: clip, animate: true) else { return }
         if data.mode == .stack, data.history.contains(where: { $0.id == clip.id }) {
             guard enqueueExisting(clip, payload: payload) else { return }
-            notify("已复制并放入粘贴栈")
+            notify(L("notify.copiedAndQueued"))
         } else {
-            notify("已复制")
+            notify(L("notify.copied"))
         }
         petActions.send(.write(1))
     }
@@ -1120,25 +1144,25 @@ final class ClipboardModel: ObservableObject {
         captureIfChanged(source: externalSource)
         let current = currentClip?.id == clip.id ? latestPayload : nil
         guard let payload = current ?? fetch(clip.id), let text = payload.previewText, !text.isEmpty else {
-            notify("该记录没有可用的纯文本")
+            notify(L("notify.noPlainText"))
             return
         }
         let plainPayload = ClipboardPayload(text: text)
         guard writeCopy(plainPayload, preview: clip, animate: true) else { return }
-        notify("已复制纯文本")
+        notify(L("notify.copiedPlainText"))
     }
 
     func copyMergedLines(_ clip: Clip) {
         captureIfChanged(source: externalSource)
         let current = currentClip?.id == clip.id ? latestPayload : nil
         guard let payload = current ?? fetch(clip.id), let text = payload.previewText, !text.isEmpty else {
-            notify("该记录没有可合并的文本")
+            notify(L("notify.noMergeableText"))
             return
         }
         let merged = ClipboardKind.mergeHardLineBreaks(text)
         let mergedPayload = ClipboardPayload(text: merged)
         guard writeCopy(mergedPayload, preview: clip, animate: true) else { return }
-        notify("已合并换行并复制")
+        notify(L("notify.copiedMergedLines"))
     }
 
     func splitClipIntoStack(_ clip: Clip, rule: SplitRule = .line,
@@ -1166,8 +1190,8 @@ final class ClipboardModel: ObservableObject {
         let pendingIDs = Set(updated.stack)
         if commit(updated, adding: additions.filter { pendingIDs.contains($0.0.id) }) {
             petActions.send(.write(additions.count))
-            let suffix = rawParts.count > capped.count ? "（已截断前 \(capped.count) 项）" : ""
-            notify("已\(rule.title)并入栈 \(additions.count) 项\(suffix)")
+            let suffix = rawParts.count > capped.count ? L("notify.truncatedCap", capped.count) : ""
+            notify(L("notify.splitQueued", rule.title, additions.count, suffix))
         }
     }
 
@@ -1175,13 +1199,13 @@ final class ClipboardModel: ObservableObject {
         captureIfChanged(source: externalSource)
         guard let payload = fetch(clip.id), enqueueExisting(clip, payload: payload) else { return }
         petActions.send(.write(1))
-        notify("已放到栈顶")
+        notify(L("notify.queuedTop"))
     }
 
     func queueClips(_ ids: [UUID]) {
         let valid = ids.filter { id in data.history.contains { $0.id == id } }
         guard !valid.isEmpty else { return }
-        pushUndo("批量入栈 \(valid.count) 项")
+        pushUndo(L("undo.batchQueue", valid.count))
         var updated = data
         for id in valid.reversed() {
             updated.stack.removeAll { $0 == id }
@@ -1190,7 +1214,7 @@ final class ClipboardModel: ObservableObject {
         }
         if commit(updated) {
             petActions.send(.write(valid.count))
-            notify("已将 \(valid.count) 项放到栈顶")
+            notify(L("notify.batchQueuedTop", valid.count))
         } else {
             _ = undoStack.popLast()
         }
@@ -1221,7 +1245,7 @@ final class ClipboardModel: ObservableObject {
     func copyComposition(_ composition: Composition) {
         let snippets = resolved(composition)
         guard !snippets.isEmpty, snippets.count <= Composition.limit else {
-            notify("组合需包含 1–\(Composition.limit) 个组件。")
+            notify(L("notify.comboLimit", Composition.limit))
             return
         }
         captureIfChanged(source: externalSource)
@@ -1237,7 +1261,7 @@ final class ClipboardModel: ObservableObject {
         insertOrdered(additions, into: &updated, respectOrder: false)
         if commit(updated, adding: additions) {
             petActions.send(.write(additions.count))
-            notify("已按顺序入栈 \(additions.count) 项")
+            notify(L("notify.queuedInOrder", additions.count))
         }
     }
 
@@ -1255,7 +1279,7 @@ final class ClipboardModel: ObservableObject {
                                        keepDelimiter: data.customSplitKeepDelimiter)
         guard parts.count >= 2 else { return [] }
         guard parts.count <= SplitRule.maxAutoSplitCount else {
-            notify("拆分数超过 \(SplitRule.maxAutoSplitCount) 项，已保留整段入栈")
+            notify(L("notify.autoSplitCapExceeded", SplitRule.maxAutoSplitCount))
             return []
         }
         return parts.map { piece in
@@ -1401,11 +1425,11 @@ final class ClipboardModel: ObservableObject {
     func seedPreview() {
         let examples: [(String, String, PasteMode, Bool)] = [
             ("https://developer.apple.com/design/human-interface-guidelines", "Safari", .stack, true),
-            ("周五 10:00 · Q4 设计评审会议纪要\n请提前确认原型交互细节", "备忘录", .stack, false),
+            (L("preview.note"), L("preview.app.notes"), .stack, false),
             ("#D4652A", "Figma", .stack, false),
-            ("alice.lin@company.com", "邮件", .classic, false),
-            ("git status --short && swift build", "终端", .classic, false),
-            ("138 0000 1234", "信息", .stack, false)
+            ("alice.lin@company.com", L("preview.app.mail"), .classic, false),
+            ("git status --short && swift build", L("preview.app.terminal"), .classic, false),
+            ("138 0000 1234", L("preview.app.messages"), .stack, false)
         ]
         var updated = WorkspaceData()
         let now = Date()
@@ -1417,17 +1441,17 @@ final class ClipboardModel: ObservableObject {
         if let png = Self.makePreviewArtworkPNG() {
             let payload = ClipboardPayload(items: [[.init(type: NSPasteboard.PasteboardType.png.rawValue, data: png)]])
             additions.insert((Clip(payload: payload, source: "Finder", bundle: "com.apple.finder",
-                                   title: "示例设计稿.png", kind: .image, date: now.addingTimeInterval(-40),
+                                   title: L("preview.designFile"), kind: .image, date: now.addingTimeInterval(-40),
                                    sourceDevice: localDevice, copiedInMode: .stack), payload), at: 1)
         }
         updated.history = additions.map { $0.0 }
         updated.stack = additions.filter { $0.0.copiedInMode == .stack }.reversed().map { $0.0.id }
-        let name = Snippet(name: "联系人", kind: .text, value: "林一")
-        let phone = Snippet(name: "工作手机号", kind: .phone, value: "13800001234")
-        let email = Snippet(name: "工作邮箱", kind: .email, value: "alice.lin@company.com")
-        let address = Snippet(name: "收件地址", kind: .text, value: "示例路 18 号")
+        let name = Snippet(name: L("preview.snippet.contact"), kind: .text, value: L("preview.snippet.contactVal"))
+        let phone = Snippet(name: L("preview.snippet.phone"), kind: .phone, value: "13800001234")
+        let email = Snippet(name: L("preview.snippet.email"), kind: .email, value: "alice.lin@company.com")
+        let address = Snippet(name: L("preview.snippet.address"), kind: .text, value: L("preview.snippet.addressVal"))
         updated.snippets = [name, phone, email, address]
-        updated.compositions = [Composition(name: "收件信息", components: [name.id, phone.id, email.id, address.id])]
+        updated.compositions = [Composition(name: L("preview.combo.shipping"), components: [name.id, phone.id, email.id, address.id])]
         _ = commit(updated, adding: additions)
     }
 
@@ -1466,12 +1490,12 @@ final class ClipboardModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.3, execute: work)
     }
 
-    private var externalSource: String { NSWorkspace.shared.frontmostApplication?.localizedName ?? "系统剪贴板" }
+    private var externalSource: String { NSWorkspace.shared.frontmostApplication?.localizedName ?? L("source.systemClipboard") }
 
     private func copy(_ payload: ClipboardPayload, title: String, kind: ClipboardKind) {
         captureIfChanged(source: externalSource)
-        guard vaultAvailable else { notify("本机资料库暂不可用。"); return }
-        let clip = Clip(payload: payload, source: "贴贴", bundle: Bundle.main.bundleIdentifier,
+        guard vaultAvailable else { notify(L("archive.error.unavailable")); return }
+        let clip = Clip(payload: payload, source: L("app.name"), bundle: Bundle.main.bundleIdentifier,
                         title: title, kind: kind, sourceDevice: localDevice, copiedInMode: data.mode)
         var updated = data
         updated.history.insert(clip, at: 0)
@@ -1484,14 +1508,14 @@ final class ClipboardModel: ObservableObject {
         guard writeCopy(payload, preview: clip, animate: true) else { return }
         if commit(updated, adding: [(clip, payload)] + lines) {
             petActions.send(.write(max(1, lines.count)))
-            notify(lines.isEmpty ? "已复制" : "已按顺序放入 \(lines.count) 行")
+            notify(lines.isEmpty ? L("notify.copied") : L("notify.queuedLines", lines.count))
         }
     }
 
     private func writeCopy(_ payload: ClipboardPayload, preview clip: Clip, animate: Bool = false) -> Bool {
         guard payload.write(to: board) else {
             observedCount = board.changeCount
-            notify("无法写入系统剪贴板。")
+            notify(L("notify.writeClipboardFailed"))
             return false
         }
         manuallyStagedCount = nil
@@ -1535,7 +1559,7 @@ final class ClipboardModel: ObservableObject {
         guard payload.write(to: board) else {
             overlayCount = board.changeCount
             restoreClipboard()
-            notify("无法写入系统剪贴板。")
+            notify(L("notify.writeClipboardFailed"))
             return false
         }
         observedCount = board.changeCount
@@ -1560,7 +1584,7 @@ final class ClipboardModel: ObservableObject {
 
     private func fetch(_ id: UUID) -> ClipboardPayload? {
         do { return try storage?.payload(id) }
-        catch { notify("无法读取这条剪贴记录。"); return nil }
+        catch { notify(L("notify.readClipFailed")); return nil }
     }
 
     @discardableResult
@@ -1578,7 +1602,7 @@ final class ClipboardModel: ObservableObject {
             return true
         } catch {
             written.forEach { storage.removePayload($0) }
-            notify("无法保存变更，请检查本机存储空间。", persistent: true)
+            notify(L("notify.saveChangesFailed"), persistent: true)
             return false
         }
     }

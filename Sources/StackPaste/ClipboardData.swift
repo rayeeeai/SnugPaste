@@ -14,17 +14,17 @@ enum ClipboardKind: String, CaseIterable, Codable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .text: return "文本"
-        case .link: return "链接"
-        case .email: return "邮箱"
-        case .code: return "代码"
-        case .color: return "色值"
-        case .image: return "图片"
-        case .file: return "文件"
-        case .phone: return "手机号"
-        case .identity: return "身份证"
-        case .bank: return "银行卡"
-        case .other: return "其他"
+        case .text: return L("kind.text")
+        case .link: return L("kind.link")
+        case .email: return L("kind.email")
+        case .code: return L("kind.code")
+        case .color: return L("kind.color")
+        case .image: return L("kind.image")
+        case .file: return L("kind.file")
+        case .phone: return L("kind.phone")
+        case .identity: return L("kind.identity")
+        case .bank: return L("kind.bank")
+        case .other: return L("kind.other")
         }
     }
 
@@ -621,11 +621,11 @@ struct ClipboardPayload: Codable, Equatable {
         switch kind {
         case .file:
             let files = values(for: .fileURL).compactMap { URL(string: $0)?.lastPathComponent }
-            return files.map(ClipboardKind.safePreview).joined(separator: "、")
+            return files.map(ClipboardKind.safePreview).joined(separator: L("clip.fileJoiner"))
         case .link:
             return ClipboardKind.safePreview(values(for: .URL).first ?? plain)
         case .image:
-            return files.isEmpty ? "剪贴板图片" : files.map { ClipboardKind.safePreview($0.lastPathComponent) }.joined(separator: "、")
+            return files.isEmpty ? L("clip.imagePlaceholder") : files.map { ClipboardKind.safePreview($0.lastPathComponent) }.joined(separator: L("clip.fileJoiner"))
         default:
             return ClipboardKind.safePreview(String(plain.prefix(360))).trimmed
         }
@@ -728,16 +728,16 @@ struct Composition: Codable, Identifiable {
 enum PasteMode: String, Codable, CaseIterable, Identifiable {
     case stack, classic
     var id: Self { self }
-    var title: String { self == .stack ? "栈模式" : "传统模式" }
+    var title: String { self == .stack ? L("mode.stack") : L("mode.classic") }
 }
 
 enum StackOrder: String, Codable, CaseIterable, Identifiable {
     case lifo, fifo
     var id: Self { self }
-    var title: String { self == .lifo ? "后进先出" : "先进先出" }
-    var shortTitle: String { self == .lifo ? "倒序（栈）" : "顺序（队列）" }
+    var title: String { self == .lifo ? L("order.lifo") : L("order.fifo") }
+    var shortTitle: String { self == .lifo ? L("order.lifo.short") : L("order.fifo.short") }
     var detail: String {
-        self == .lifo ? "后复制的内容优先粘贴" : "按复制先后顺序依次粘贴，适合填表与摘录"
+        self == .lifo ? L("order.lifo.detail") : L("order.fifo.detail")
     }
     var icon: String { self == .lifo ? "arrow.uturn.up" : "arrow.down.to.line" }
 }
@@ -745,11 +745,11 @@ enum StackOrder: String, Codable, CaseIterable, Identifiable {
 enum ModeSwitchClipboardPolicy: String, Codable, CaseIterable, Identifiable {
     case isolate, keepLatest
     var id: Self { self }
-    var title: String { self == .isolate ? "恢复传统剪贴板" : "沿用最新复制" }
+    var title: String { self == .isolate ? L("switchPolicy.isolate") : L("switchPolicy.latest") }
     var detail: String {
         self == .isolate
-            ? "切回传统模式时恢复切换前的传统剪贴板内容，互不干扰"
-            : "切回传统模式时保留最近一次复制的内容"
+            ? L("switchPolicy.isolate.detail")
+            : L("switchPolicy.latest.detail")
     }
 }
 
@@ -758,16 +758,16 @@ enum StackDuplicatePolicy: String, Codable, CaseIterable, Identifiable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .incrementUses: return "累加粘贴次数（×2、×3）"
-        case .appendNew: return "作为独立新项入栈"
-        case .deduplicate: return "防误触去重（保持 1 次）"
+        case .incrementUses: return L("dupPolicy.increment")
+        case .appendNew: return L("dupPolicy.append")
+        case .deduplicate: return L("dupPolicy.dedupe")
         }
     }
     var detail: String {
         switch self {
-        case .incrementUses: return "仅在连续重复复制同一内容时累加次数；中间夹杂其他内容（如 A→B→A）会自动按顺序保留独立项"
-        case .appendNew: return "即使连续重复复制也始终追加独立条目，完整保留每一次入栈位置"
-        case .deduplicate: return "连续手抖多按 ⌘C 时保持 1 次不累加；非连续复制（A→B→A）仍正常按顺序入栈"
+        case .incrementUses: return L("dupPolicy.increment.detail")
+        case .appendNew: return L("dupPolicy.append.detail")
+        case .deduplicate: return L("dupPolicy.dedupe.detail")
         }
     }
 }
@@ -781,47 +781,49 @@ enum SplitRule: String, Codable, CaseIterable, Identifiable {
         ("。", "。"), ("！", "！"), ("？", "？"), ("，", "，"), (",", ","), ("、", "、"),
         ("；", "；"), (";", ";"), ("|", "|"), ("/", "/"), ("---", "---"), ("\\t", "\\t")
     ]
-    static let quickDelimiterGroups: [(label: String, symbols: [String], keep: Bool)] = [
-        ("句末（。！？）", ["。", "！", "？"], true),
-        ("英文句末（. ! ?）", [".", "!", "?"], true),
-        ("逗号顿号（, ， 、）", [",", "，", "、"], false),
-        ("分号（; ；）", [";", "；"], false)
-    ]
+    static var quickDelimiterGroups: [(label: String, symbols: [String], keep: Bool)] {
+        [
+            (L("split.preset.cjkEnd"), ["。", "！", "？"], true),
+            (L("split.preset.enEnd"), [".", "!", "?"], true),
+            (L("split.preset.comma"), [",", "，", "、"], false),
+            (L("split.preset.semicolon"), [";", "；"], false)
+        ]
+    }
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .off: return "不自动拆分"
-        case .line: return "按行拆分"
-        case .paragraph: return "按段落拆分"
-        case .sentence: return "按句子拆分"
-        case .tab: return "按表格列拆分"
-        case .custom: return "按自定义符号组"
+        case .off: return L("split.off")
+        case .line: return L("split.line")
+        case .paragraph: return L("split.paragraph")
+        case .sentence: return L("split.sentence")
+        case .tab: return L("split.tab")
+        case .custom: return L("split.custom")
         }
     }
 
     func pillTitle(customDelimiters: [String]) -> String {
         switch self {
-        case .off: return "拆分：关"
-        case .line: return "按行入栈"
-        case .paragraph: return "按段入栈"
-        case .sentence: return "按句入栈"
-        case .tab: return "按列入栈"
+        case .off: return L("split.off.short")
+        case .line: return L("split.line.short")
+        case .paragraph: return L("split.paragraph.short")
+        case .sentence: return L("split.sentence.short")
+        case .tab: return L("split.tab.short")
         case .custom:
             let shown = Self.summaryDelimiters(customDelimiters)
-            return shown.isEmpty ? "自定义拆分" : "按「\(shown)」拆"
+            return shown.isEmpty ? L("split.custom.short") : L("split.custom.shortFmt", shown)
         }
     }
 
     var detail: String {
         switch self {
-        case .off: return "保持整段入栈；需要时可在右键菜单中按需拆分"
-        case .line: return "按换行符逐行拆分为多条，自动跳过空白行（适合清单与多行列表）"
-        case .paragraph: return "智能识别标题、正文段落与列表块（含缩进子列表），空行与结构切换处自动分段"
-        case .sentence: return "按句号、感叹号、问号（。！？.!?）断句并保留标点与引号，自动跳过小数、网址与英文缩写"
-        case .tab: return "按制表符（Tab）拆分单元格（适合从 Excel / Numbers 复制一整行快速填表）"
-        case .custom: return "同时添加多个符号作为同级拆分规则（如 。！？ 或 , ， 、），可选是否保留分隔符号"
+        case .off: return L("split.off.detail")
+        case .line: return L("split.line.detail")
+        case .paragraph: return L("split.paragraph.detail")
+        case .sentence: return L("split.sentence.detail")
+        case .tab: return L("split.tab.detail")
+        case .custom: return L("split.custom.detail")
         }
     }
 
@@ -1187,7 +1189,7 @@ enum SplitRule: String, Codable, CaseIterable, Identifiable {
 enum PasteTextStyle: String, Codable, CaseIterable, Identifiable {
     case plain, formatted
     var id: Self { self }
-    var title: String { self == .plain ? "纯文本" : "保留格式" }
+    var title: String { self == .plain ? L("pasteStyle.plain") : L("pasteStyle.formatted") }
 }
 
 enum PetActivity: String, CaseIterable, Codable {
@@ -1195,11 +1197,11 @@ enum PetActivity: String, CaseIterable, Codable {
 
     var title: String {
         switch self {
-        case .blink: return "眨眼"
-        case .tea: return "喝茶"
-        case .music: return "听音乐"
-        case .work: return "办公"
-        case .read: return "看书"
+        case .blink: return L("pet.activity.blink")
+        case .tea: return L("pet.activity.tea")
+        case .music: return L("pet.activity.music")
+        case .work: return L("pet.activity.work")
+        case .read: return L("pet.activity.read")
         }
     }
 }
@@ -1211,7 +1213,7 @@ enum PetAction {
 enum TrashReason: String, Codable, Equatable {
     case popped, deleted
 
-    var title: String { self == .deleted ? "已删除" : "已出栈" }
+    var title: String { self == .deleted ? L("trash.origin.deleted") : L("trash.origin.popped") }
 }
 
 enum TrashAutoEmptyPolicy: String, Codable, CaseIterable, Identifiable {
@@ -1221,19 +1223,19 @@ enum TrashAutoEmptyPolicy: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .never: return "不自动倾倒（默认）"
-        case .oneDay: return "保留 1 天"
-        case .sevenDays: return "保留 7 天"
-        case .thirtyDays: return "保留 30 天"
+        case .never: return L("trash.autoEmpty.never")
+        case .oneDay: return L("trash.autoEmpty.1d")
+        case .sevenDays: return L("trash.autoEmpty.7d")
+        case .thirtyDays: return L("trash.autoEmpty.30d")
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .never: return "不自动倾倒"
-        case .oneDay: return "1 天后倾倒"
-        case .sevenDays: return "7 天后倾倒"
-        case .thirtyDays: return "30 天后倾倒"
+        case .never: return L("trash.autoEmpty.never.short")
+        case .oneDay: return L("trash.autoEmpty.1d.short")
+        case .sevenDays: return L("trash.autoEmpty.7d.short")
+        case .thirtyDays: return L("trash.autoEmpty.30d.short")
         }
     }
 

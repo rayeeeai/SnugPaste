@@ -82,30 +82,31 @@ struct DesktopPet: View {
         return VStack(spacing: 4) {
             RiveSheep(model: model, failed: $loadFailed, contextClick: contextControls.toggle)
                 .frame(width: artwork.width, height: artwork.height)
-                .accessibilityLabel("桌面小羊")
+                .accessibilityLabel(L("pet.a11y.label"))
             Group {
                 if contextControls.visible {
                     controls
                 } else if loadFailed {
-                    Text("动画载入失败").font(.system(size: 10)).foregroundStyle(Color.quiet)
+                    Text(L("pet.loadFailed")).font(.system(size: 10)).foregroundStyle(Color.quiet)
                 } else if model.trashIsFull {
-                    Button("垃圾桶快满了", action: openTrash)
+                    Button(L("pet.trashFull"), action: openTrash)
                         .font(.system(size: 10, weight: .semibold)).buttonStyle(.plain)
                         .padding(.horizontal, 6).padding(.vertical, 2).background(.regularMaterial, in: Capsule())
                 }
             }.frame(height: PetSize.controlsSize.height)
         }
         .frame(width: panel.width, height: panel.height, alignment: .top)
+        .id(model.displayPreferences.language)
     }
 
     private var controls: some View {
         HStack(spacing: 0) {
-            control("设置", icon: "gearshape") {
+            control(L("pet.btn.settings"), icon: "gearshape") {
                 contextControls.dismiss()
                 openSettings()
             }
             Rectangle().fill(Color.line).frame(width: 1, height: 12)
-            control("隐藏", icon: "eye.slash") {
+            control(L("pet.btn.hide"), icon: "eye.slash") {
                 contextControls.dismiss()
                 model.setDesktopPet(false)
             }
@@ -119,7 +120,9 @@ struct DesktopPet: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.ink)
-                .fixedSize()
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .padding(.horizontal, 6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
         }.buttonStyle(ClipCopyButtonStyle())
@@ -147,8 +150,8 @@ private final class PetSurface: NSView {
         addSubview(web)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel("桌面小羊")
-        setAccessibilityHelp("单击互动，双击切换粘贴模式，右键显示设置。拖动可移动小羊。")
+        setAccessibilityLabel(L("pet.a11y.label"))
+        setAccessibilityHelp(L("pet.a11y.help"))
     }
 
     @available(*, unavailable)

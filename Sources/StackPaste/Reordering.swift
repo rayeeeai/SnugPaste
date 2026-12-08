@@ -41,8 +41,8 @@ struct ReorderHandle: View {
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Color.surface, in: RoundedRectangle(cornerRadius: 8))
             }
-            .help("按住拖动以调整顺序")
-            .accessibilityLabel("拖动排序 \(label)")
+            .help(L("reorder.help"))
+            .accessibilityLabel(L("reorder.a11y", label))
     }
 }
 

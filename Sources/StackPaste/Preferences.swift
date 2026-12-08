@@ -5,7 +5,7 @@ import SwiftUI
 enum PetPlacement: String, Codable, CaseIterable, Identifiable {
     case floating, desktop
     var id: Self { self }
-    var title: String { self == .floating ? "窗口上方" : "仅在桌面" }
+    var title: String { self == .floating ? L("pet.placement.floating") : L("pet.placement.desktop") }
 
     var level: NSWindow.Level {
         switch self {
@@ -29,10 +29,10 @@ enum WorkspaceTheme: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .native: return "系统原生"
-        case .paper: return "暖纸白"
-        case .mist: return "雾灰蓝"
-        case .sheep: return "小羊绘本"
+        case .native: return L("theme.native")
+        case .paper: return L("theme.paper")
+        case .mist: return L("theme.mist")
+        case .sheep: return L("theme.sheep")
         }
     }
 
@@ -94,7 +94,7 @@ enum PopoverShortcutPreset: String, Codable, CaseIterable, Identifiable {
         case .ctrlOptV: return "⌃⌥V"
         case .shiftCmdV: return "⇧⌘V"
         case .optCmdV: return "⌥⌘V"
-        case .off: return "关闭"
+        case .off: return L("shortcut.off")
         }
     }
 
@@ -125,7 +125,7 @@ enum ModeShortcutPreset: String, Codable, CaseIterable, Identifiable {
         case .ctrlOptS: return "⌃⌥S"
         case .shiftOptS: return "⇧⌥S"
         case .ctrlOptM: return "⌃⌥M"
-        case .off: return "关闭"
+        case .off: return L("shortcut.off")
         }
     }
 
@@ -166,21 +166,21 @@ enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sheepOutline: return "原画小羊（线稿）"
-        case .sheepFilled: return "原画小羊（栈实心）"
-        case .sfStack: return "苹果叠层栈"
-        case .sfClipboard: return "苹果剪贴板"
-        case .sfCards: return "苹果卡片栈"
+        case .sheepOutline: return L("menubarStyle.sheepOutline")
+        case .sheepFilled: return L("menubarStyle.sheepFilled")
+        case .sfStack: return L("menubarStyle.sfStack")
+        case .sfClipboard: return L("menubarStyle.sfClipboard")
+        case .sfCards: return L("menubarStyle.sfCards")
         }
     }
 
     var shortLabel: String {
         switch self {
-        case .sheepOutline: return "原画线稿"
-        case .sheepFilled: return "栈实心羊"
-        case .sfStack: return "立体叠栈"
-        case .sfClipboard: return "剪贴板"
-        case .sfCards: return "卡片叠层"
+        case .sheepOutline: return L("menubarStyle.sheepOutline.short")
+        case .sheepFilled: return L("menubarStyle.sheepFilled.short")
+        case .sfStack: return L("menubarStyle.sfStack.short")
+        case .sfClipboard: return L("menubarStyle.sfClipboard.short")
+        case .sfCards: return L("menubarStyle.sfCards.short")
         }
     }
 
@@ -191,6 +191,7 @@ enum MenuBarIconStyle: String, Codable, CaseIterable, Identifiable {
 }
 
 struct DisplayPreferences: Codable, Equatable {
+    var language: AppLanguage = .system
     var petPlacement: PetPlacement = .floating
     var theme: WorkspaceTheme = .native
     var accent: AccentTheme = .apricot
@@ -210,6 +211,7 @@ struct DisplayPreferences: Codable, Equatable {
 extension DisplayPreferences {
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
+        language = try box.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
         petPlacement = try box.decodeIfPresent(PetPlacement.self, forKey: .petPlacement) ?? .floating
         theme = try box.decodeIfPresent(WorkspaceTheme.self, forKey: .theme) ?? .native
         accent = try box.decodeIfPresent(AccentTheme.self, forKey: .accent) ?? .apricot
@@ -238,10 +240,26 @@ struct WorkspaceSettings: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    // 1. Appearance
-                    settingsSection("外观与风格") {
+                    // 1. Appearance & Language
+                    settingsSection(L("prefs.section.appearance")) {
+                        settingsRow(L("prefs.language.title"), subtitle: L("prefs.language.subtitle")) {
+                            Picker("", selection: Binding(
+                                get: { model.displayPreferences.language },
+                                set: model.setLanguage
+                            )) {
+                                ForEach(AppLanguage.allCases) { lang in
+                                    Text(lang.title).tag(lang)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            .frame(width: 196)
+                        }
+
+                        rowDivider
+
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("窗口材质与配色")
+                            Text(L("prefs.theme.title"))
                                 .font(.system(size: 13, weight: .medium))
                             HStack(spacing: 10) {
                                 ForEach(WorkspaceTheme.allCases) { theme in
@@ -259,7 +277,7 @@ struct WorkspaceSettings: View {
 
                         rowDivider
 
-                        settingsRow("强调色", subtitle: "按钮、选中高亮与栈顶标记的主色调") {
+                        settingsRow(L("prefs.accent.title"), subtitle: L("prefs.accent.subtitle")) {
                             HStack(spacing: 10) {
                                 ForEach(AccentTheme.allCases) { option in
                                     let selected = model.displayPreferences.accent == option
@@ -304,10 +322,10 @@ struct WorkspaceSettings: View {
 
                         VStack(alignment: .leading, spacing: 9) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("菜单栏图标样式")
+                                Text(L("prefs.menubarStyle.title"))
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(Color.ink)
-                                Text("支持原画小羊与苹果原生 SF Symbols 样式，左为栈模式、右为传统模式")
+                                Text(L("prefs.menubarStyle.subtitle"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(Color.quiet)
                             }
@@ -361,7 +379,7 @@ struct WorkspaceSettings: View {
 
                         rowDivider
 
-                        settingsRow("菜单栏显示待粘贴数", subtitle: "栈模式下在菜单栏图标旁显示剩余待粘贴数量") {
+                        settingsRow(L("prefs.menubarCount.title"), subtitle: L("prefs.menubarCount.subtitle")) {
                             Toggle("", isOn: Binding(
                                 get: { model.displayPreferences.showStackCountInMenuBar },
                                 set: model.setShowStackCountInMenuBar
@@ -373,8 +391,8 @@ struct WorkspaceSettings: View {
                     }
 
                     // 2. Stack & Mode Isolation
-                    settingsSection("粘贴栈与模式切换") {
-                        settingsRow("出栈顺序", subtitle: model.data.stackOrder.detail) {
+                    settingsSection(L("prefs.section.stack")) {
+                        settingsRow(L("prefs.order.title"), subtitle: model.data.stackOrder.detail) {
                             Picker("", selection: Binding(get: { model.data.stackOrder }, set: model.setStackOrder)) {
                                 ForEach(StackOrder.allCases) { order in
                                     Text(order.title).tag(order)
@@ -382,12 +400,12 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.segmented)
-                            .frame(width: 176)
+                            .frame(width: 196)
                         }
 
                         rowDivider
 
-                        settingsRow("切回传统模式时", subtitle: model.data.modeSwitchPolicy.detail) {
+                        settingsRow(L("prefs.switchPolicy.title"), subtitle: model.data.modeSwitchPolicy.detail) {
                             Picker("", selection: Binding(get: { model.data.modeSwitchPolicy }, set: model.setModeSwitchPolicy)) {
                                 ForEach(ModeSwitchClipboardPolicy.allCases) { policy in
                                     Text(policy.title).tag(policy)
@@ -395,12 +413,12 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
-                            .frame(width: 166)
+                            .frame(width: 210)
                         }
 
                         rowDivider
 
-                        settingsRow("连续重复复制同一内容时", subtitle: model.data.stackDuplicatePolicy.detail) {
+                        settingsRow(L("prefs.dupPolicy.title"), subtitle: model.data.stackDuplicatePolicy.detail) {
                             Picker("", selection: Binding(get: { model.data.stackDuplicatePolicy }, set: model.setStackDuplicatePolicy)) {
                                 ForEach(StackDuplicatePolicy.allCases) { policy in
                                     Text(policy.title).tag(policy)
@@ -408,12 +426,12 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
-                            .frame(width: 190)
+                            .frame(width: 224)
                         }
 
                         rowDivider
 
-                        settingsRow("贴完自动切回传统模式", subtitle: "栈中最后一项粘贴完成后，自动回到传统模式以便继续正常使用 ⌘V") {
+                        settingsRow(L("prefs.autoReturn.title"), subtitle: L("prefs.autoReturn.subtitle")) {
                             Toggle("", isOn: Binding(
                                 get: { model.data.autoReturnToClassicWhenEmpty },
                                 set: model.setAutoReturnToClassic
@@ -425,7 +443,7 @@ struct WorkspaceSettings: View {
 
                         rowDivider
 
-                        settingsRow("栈模式粘贴格式", subtitle: model.data.pasteTextStyle == .plain ? "粘贴为纯文本，避免带入网页字号与背景色" : "保留富文本与原有样式") {
+                        settingsRow(L("prefs.pasteStyle.title"), subtitle: model.data.pasteTextStyle == .plain ? L("prefs.pasteStyle.plainSub") : L("prefs.pasteStyle.formattedSub")) {
                             Picker("", selection: Binding(get: { model.data.pasteTextStyle }, set: model.setPasteTextStyle)) {
                                 ForEach(PasteTextStyle.allCases) { style in
                                     Text(style.title).tag(style)
@@ -433,12 +451,12 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.segmented)
-                            .frame(width: 176)
+                            .frame(width: 210)
                         }
 
                         rowDivider
 
-                        settingsRow("栈模式自动拆分规则", subtitle: model.data.splitRule.detail) {
+                        settingsRow(L("prefs.splitRule.title"), subtitle: model.data.splitRule.detail) {
                             Picker("", selection: Binding(get: { model.data.splitRule }, set: model.setSplitRule)) {
                                 ForEach(SplitRule.allCases) { rule in
                                     Text(rule.title).tag(rule)
@@ -446,18 +464,18 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
-                            .frame(width: 176)
+                            .frame(width: 210)
                         }
 
                         if model.data.splitRule == .custom {
                             VStack(alignment: .leading, spacing: 9) {
                                 // Current active delimiter pills (removable)
                                 HStack(spacing: 6) {
-                                    Text("已启用的同级符号")
+                                    Text(L("prefs.delim.active"))
                                         .font(.system(size: 11.5, weight: .medium))
                                         .foregroundStyle(Color.quiet)
                                     if model.data.customSplitDelimiters.isEmpty {
-                                        Text("尚未添加，请在下方输入或点选预设")
+                                        Text(L("prefs.delim.empty"))
                                             .font(.system(size: 11))
                                             .foregroundStyle(Color.subtle)
                                     } else {
@@ -475,7 +493,7 @@ struct WorkspaceSettings: View {
                                                                 .opacity(0.75)
                                                         }
                                                         .buttonStyle(.plain)
-                                                        .accessibilityLabel("移除符号 \(SplitRule.displayDelimiter(sym))")
+                                                        .accessibilityLabel(L("prefs.delim.removeA11y", SplitRule.displayDelimiter(sym)))
                                                     }
                                                     .foregroundStyle(accent.primary)
                                                     .padding(.horizontal, 8)
@@ -490,15 +508,15 @@ struct WorkspaceSettings: View {
 
                                 // Add new custom symbol input
                                 HStack(spacing: 7) {
-                                    TextField("添加新符号（如 。 ！ ？ ; | --- \\t）", text: $newDelimiter)
+                                    TextField(L("prefs.delim.placeholder"), text: $newDelimiter)
                                         .textFieldStyle(.roundedBorder)
                                         .font(.system(size: 12, design: .monospaced))
-                                        .frame(width: 224)
+                                        .frame(width: 248)
                                         .onSubmit {
                                             model.addCustomSplitDelimiter(newDelimiter)
                                             newDelimiter = ""
                                         }
-                                    Button("添加") {
+                                    Button(L("common.add")) {
                                         model.addCustomSplitDelimiter(newDelimiter)
                                         newDelimiter = ""
                                     }
@@ -510,7 +528,7 @@ struct WorkspaceSettings: View {
                                 // Quick delimiter group presets (one click loads multiple symbols at the same level)
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 5) {
-                                        Text("符号组：")
+                                        Text(L("prefs.delim.groups"))
                                             .font(.system(size: 11))
                                             .foregroundStyle(Color.subtle)
                                         ForEach(SplitRule.quickDelimiterGroups, id: \.label) { group in
@@ -536,7 +554,7 @@ struct WorkspaceSettings: View {
                                 // Individual quick toggle chips (combine any symbols freely)
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack(spacing: 5) {
-                                        Text("点选组合：")
+                                        Text(L("prefs.delim.presets"))
                                             .font(.system(size: 11))
                                             .foregroundStyle(Color.subtle)
                                         ForEach(SplitRule.quickDelimiters, id: \.value) { item in
@@ -563,7 +581,7 @@ struct WorkspaceSettings: View {
                                     get: { model.data.customSplitKeepDelimiter },
                                     set: model.setCustomSplitKeepDelimiter
                                 )) {
-                                    Text("保留分隔符号在每项末尾（适合按 。！？ 断句）")
+                                    Text(L("prefs.delim.keep"))
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(Color.quiet)
                                 }
@@ -575,8 +593,8 @@ struct WorkspaceSettings: View {
                     }
 
                     // 3. Global Shortcuts
-                    settingsSection("全局快捷键") {
-                        settingsRow("启用全局快捷键", subtitle: "在任意应用中快速切换模式或呼出浮窗（按住 ⌥ 点击菜单栏图标也可秒切模式）") {
+                    settingsSection(L("prefs.section.shortcuts")) {
+                        settingsRow(L("prefs.shortcuts.enable"), subtitle: L("prefs.shortcuts.enableSub")) {
                             Toggle("", isOn: Binding(
                                 get: { model.displayPreferences.globalShortcutsEnabled },
                                 set: model.setGlobalShortcutsEnabled
@@ -589,7 +607,7 @@ struct WorkspaceSettings: View {
                         if model.displayPreferences.globalShortcutsEnabled {
                             rowDivider
 
-                            settingsRow("呼出贴贴浮窗", subtitle: "随时查看待粘贴队列、历史记录或组合") {
+                            settingsRow(L("prefs.shortcuts.popover"), subtitle: L("prefs.shortcuts.popoverSub")) {
                                 Picker("", selection: Binding(
                                     get: { model.displayPreferences.popoverShortcut },
                                     set: model.setPopoverShortcut
@@ -604,7 +622,7 @@ struct WorkspaceSettings: View {
 
                             rowDivider
 
-                            settingsRow("切换栈模式 / 传统模式", subtitle: "切换时在屏幕顶部轻提示当前模式与剪贴板状态") {
+                            settingsRow(L("prefs.shortcuts.mode"), subtitle: L("prefs.shortcuts.modeSub")) {
                                 Picker("", selection: Binding(
                                     get: { model.displayPreferences.modeShortcut },
                                     set: model.setModeShortcut
@@ -619,7 +637,7 @@ struct WorkspaceSettings: View {
 
                             rowDivider
 
-                            settingsRow("撤销上次出栈（⌃⌥Z）", subtitle: "误贴或漏贴时立即将最近出栈项放回栈顶") {
+                            settingsRow(L("prefs.shortcuts.undo"), subtitle: L("prefs.shortcuts.undoSub")) {
                                 Toggle("", isOn: Binding(
                                     get: { model.displayPreferences.undoShortcutEnabled },
                                     set: model.setUndoShortcutEnabled
@@ -632,8 +650,8 @@ struct WorkspaceSettings: View {
                     }
 
                     // 4. Desktop Pet
-                    settingsSection("桌面小羊") {
-                        settingsRow("显示桌面小羊", subtitle: "竖耳代表栈模式，垂耳代表传统模式；双击小羊可一键切换") {
+                    settingsSection(L("prefs.section.pet")) {
+                        settingsRow(L("prefs.pet.show"), subtitle: L("prefs.pet.showSub")) {
                             Toggle("", isOn: Binding(get: { model.data.desktopPet }, set: model.setDesktopPet))
                                 .labelsHidden()
                                 .toggleStyle(.switch)
@@ -642,7 +660,7 @@ struct WorkspaceSettings: View {
 
                         rowDivider
 
-                        settingsRow("显示层级", subtitle: "选择始终悬浮在其他窗口前，或仅停留在桌面上") {
+                        settingsRow(L("prefs.pet.layer"), subtitle: L("prefs.pet.layerSub")) {
                             Picker("", selection: Binding(get: { model.displayPreferences.petPlacement }, set: model.setPetPlacement)) {
                                 ForEach(PetPlacement.allCases) { placement in
                                     Text(placement.title).tag(placement)
@@ -650,17 +668,17 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.segmented)
-                            .frame(width: 176)
+                            .frame(width: 210)
                         }
 
                         rowDivider
 
-                        settingsRow("桌宠尺寸", subtitle: "支持 25% 至 250% 自由缩放，小屏也能轻巧停靠") {
+                        settingsRow(L("prefs.pet.size"), subtitle: L("prefs.pet.sizeSub")) {
                             VStack(alignment: .trailing, spacing: 6) {
                                 HStack(spacing: 10) {
                                     Slider(value: Binding(get: { model.petScale }, set: model.setPetScale), in: PetSize.range)
                                         .frame(width: 150)
-                                        .accessibilityLabel("桌宠尺寸")
+                                        .accessibilityLabel(L("prefs.pet.size"))
                                     Text(model.petScale.formatted(.percent.precision(.fractionLength(0))))
                                         .monospacedDigit()
                                         .font(.system(size: 12))
@@ -668,7 +686,13 @@ struct WorkspaceSettings: View {
                                         .frame(width: 42, alignment: .trailing)
                                 }
                                 HStack(spacing: 5) {
-                                    ForEach([("迷你", 0.35), ("小号", 0.60), ("标准", 1.0), ("大号", 1.60), ("超大", 2.20)], id: \.0) { label, value in
+                                    ForEach([
+                                        (L("prefs.pet.preset.mini"), 0.35),
+                                        (L("prefs.pet.preset.small"), 0.60),
+                                        (L("prefs.pet.preset.standard"), 1.0),
+                                        (L("prefs.pet.preset.large"), 1.60),
+                                        (L("prefs.pet.preset.xlarge"), 2.20)
+                                    ], id: \.1) { label, value in
                                         let active = abs(model.petScale - value) < 0.03
                                         Button {
                                             model.setPetScale(value)
@@ -693,15 +717,15 @@ struct WorkspaceSettings: View {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("空闲随机动作").font(.system(size: 13, weight: .medium))
-                                    Text("取消全部选择可关闭自动动作").font(.system(size: 11)).foregroundStyle(Color.quiet)
+                                    Text(L("prefs.pet.idle")).font(.system(size: 13, weight: .medium))
+                                    Text(L("prefs.pet.idleSub")).font(.system(size: 11)).foregroundStyle(Color.quiet)
                                 }
                                 Spacer()
                                 Stepper(value: Binding(
                                     get: { model.displayPreferences.petMotion.interval },
                                     set: model.setPetMotionInterval
                                 ), in: PetMotionPreferences.intervalRange, step: 5) {
-                                    Text("每 \(model.displayPreferences.petMotion.interval) 秒")
+                                    Text(L("prefs.pet.interval", model.displayPreferences.petMotion.interval))
                                         .font(.system(size: 12))
                                         .monospacedDigit()
                                         .foregroundStyle(Color.quiet)
@@ -710,21 +734,23 @@ struct WorkspaceSettings: View {
                                 .disabled(model.displayPreferences.petMotion.activities.isEmpty)
                             }
 
-                            HStack(spacing: 7) {
-                                ForEach(PetActivity.allCases, id: \.self) { activity in
-                                    let selected = model.displayPreferences.petMotion.activities.contains(activity)
-                                    Button { model.togglePetActivity(activity) } label: {
-                                        Label(activity.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 11.5, weight: .medium))
-                                            .fixedSize()
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
-                                            .foregroundStyle(selected ? accent.primary : Color.quiet)
-                                            .background(selected ? accent.wash : Color.primary.opacity(0.04), in: Capsule())
-                                            .overlay(Capsule().strokeBorder(selected ? accent.border : Color.primary.opacity(0.09), lineWidth: 0.75))
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 7) {
+                                    ForEach(PetActivity.allCases, id: \.self) { activity in
+                                        let selected = model.displayPreferences.petMotion.activities.contains(activity)
+                                        Button { model.togglePetActivity(activity) } label: {
+                                            Label(activity.title, systemImage: selected ? "checkmark.circle.fill" : "circle")
+                                                .font(.system(size: 11.5, weight: .medium))
+                                                .fixedSize()
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 5)
+                                                .foregroundStyle(selected ? accent.primary : Color.quiet)
+                                                .background(selected ? accent.wash : Color.primary.opacity(0.04), in: Capsule())
+                                                .overlay(Capsule().strokeBorder(selected ? accent.border : Color.primary.opacity(0.09), lineWidth: 0.75))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityAddTraits(selected ? .isSelected : [])
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityAddTraits(selected ? .isSelected : [])
                                 }
                             }
                         }
@@ -733,8 +759,8 @@ struct WorkspaceSettings: View {
                     .id(petSection)
 
                     // 5. Data & Permissions
-                    settingsSection("数据与权限") {
-                        settingsRow("回收站定时倾倒", subtitle: "删除的记录会先移入回收站，随时可按 ⌘Z 撤销或手动恢复；默认不自动倾倒") {
+                    settingsSection(L("prefs.section.data")) {
+                        settingsRow(L("prefs.trashPolicy.title"), subtitle: L("prefs.trashPolicy.subtitle")) {
                             Picker("", selection: Binding(
                                 get: { model.data.trashAutoEmpty },
                                 set: model.setTrashAutoEmpty
@@ -745,17 +771,17 @@ struct WorkspaceSettings: View {
                             }
                             .labelsHidden()
                             .pickerStyle(.menu)
-                            .frame(width: 168)
+                            .frame(width: 216)
                         }
 
                         rowDivider
 
-                        settingsRow("本地加密资料库与备份", subtitle: "使用 AES-256-GCM 加密保存在本机，支持导入 PasteNow 与贴贴备份") {
+                        settingsRow(L("prefs.backup.title"), subtitle: L("prefs.backup.subtitle")) {
                             HStack(spacing: 8) {
-                                Button("导入 JSON…") { transfer(.importFile) }
+                                Button(L("prefs.backup.import")) { transfer(.importFile) }
                                     .controlSize(.small)
                                     .disabled(!model.vaultAvailable)
-                                Button("导出备份…") { transfer(.exportFile) }
+                                Button(L("prefs.backup.export")) { transfer(.exportFile) }
                                     .controlSize(.small)
                                     .disabled(!model.vaultAvailable)
                             }
@@ -763,8 +789,8 @@ struct WorkspaceSettings: View {
 
                         rowDivider
 
-                        settingsRow("系统权限诊断", subtitle: model.tapReady ? "全局快捷键与 ⌘V 接管已就绪" : "需要「辅助功能」与「输入监控」以接管栈模式 ⌘V") {
-                            Button("检查权限…", action: requestAccess)
+                        settingsRow(L("prefs.access.title"), subtitle: model.tapReady ? L("prefs.access.ready") : L("prefs.access.needed")) {
+                            Button(L("prefs.access.check"), action: requestAccess)
                                 .controlSize(.small)
                         }
                     }

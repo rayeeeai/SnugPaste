@@ -4,12 +4,18 @@ import SwiftUI
 typealias ViewState<Value> = SwiftUI.State<Value>
 
 enum WorkspaceSection: String, CaseIterable {
-    case stack = "粘贴栈"
-    case history = "复制历史"
-    case snippets = "常用组件"
-    case compositions = "粘贴组合"
-    case trash = "回收站"
-    case settings = "偏好设置"
+    case stack, history, snippets, compositions, trash, settings
+
+    var title: String {
+        switch self {
+        case .stack: return L("ws.section.stack")
+        case .history: return L("ws.section.history")
+        case .snippets: return L("ws.section.snippets")
+        case .compositions: return L("ws.section.compositions")
+        case .trash: return L("ws.section.trash")
+        case .settings: return L("ws.section.settings")
+        }
+    }
 
     var icon: String {
         switch self {
@@ -35,12 +41,12 @@ enum WorkspaceSection: String, CaseIterable {
 
     var subtitle: String {
         switch self {
-        case .stack: return "连续复制后按顺序逐项粘贴，支持 Shift 多选、⌫ 移出与 ⌘Z 撤销"
-        case .history: return "空格快速预览（链接支持网页预览），Shift 多选 · ⌫ 删除 · ⌘Z 撤销"
-        case .snippets: return "保存开票信息、邮箱、地址等常用字段，随时一键复制或编组"
-        case .compositions: return "将多个组件按表单顺序编组，一键入栈连续填表"
-        case .trash: return "已删除与已出栈的记录暂存于此，可随时恢复或按 ⌘Z 撤销"
-        case .settings: return "外观、模式隔离策略、拆分规则、快捷键与桌面小羊"
+        case .stack: return L("ws.sub.stack")
+        case .history: return L("ws.sub.history")
+        case .snippets: return L("ws.sub.snippets")
+        case .compositions: return L("ws.sub.compositions")
+        case .trash: return L("ws.sub.trash")
+        case .settings: return L("ws.sub.settings")
         }
     }
 
@@ -94,16 +100,16 @@ struct WorkspaceView: View {
                 Divider().opacity(0.6)
 
                 if !model.vaultAvailable {
-                    banner("本机资料库暂不可用", action: "重试", symbol: "lock.fill") { model.loadLibrary() }
+                    banner(L("ws.banner.vaultDown"), action: L("common.retry"), symbol: "lock.fill") { model.loadLibrary() }
                         .padding(.horizontal, 22).padding(.top, 12)
                 } else if model.clipboardDenied {
-                    banner("系统剪贴板访问已关闭", action: "打开系统设置", symbol: "clipboard") {
+                    banner(L("ws.banner.clipOff"), action: L("ws.banner.openSysSettings"), symbol: "clipboard") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
                     }
                     .padding(.horizontal, 22).padding(.top, 12)
                 } else if (section == .stack || section == .compositions) && model.needsAccessibility {
-                    banner(model.keyboardStatus.secureInput ? "安全输入正在运行，可能阻止全局 ⌘V" : "⌘V 尚未接管，需要辅助功能权限",
-                           action: "检查权限", symbol: "keyboard") { requestAccess() }
+                    banner(model.keyboardStatus.secureInput ? L("ws.banner.secureInput") : L("ws.banner.needAccess"),
+                           action: L("ws.banner.checkAccess"), symbol: "keyboard") { requestAccess() }
                         .padding(.horizontal, 22).padding(.top, 12)
                 }
 
@@ -112,7 +118,7 @@ struct WorkspaceView: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(accent.primary)
                         Text(message).lineLimit(1)
                         Spacer()
-                        iconButton("xmark", "关闭消息") { model.message = nil }
+                        iconButton("xmark", L("ws.banner.dismissMsg")) { model.message = nil }
                     }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.ink)
@@ -146,6 +152,8 @@ struct WorkspaceView: View {
         .ignoresSafeArea(.all, edges: .top)
         .foregroundStyle(Color.ink)
         .environment(\.woolAccent, accent)
+        .environment(\.locale, model.displayPreferences.language.locale)
+        .id(model.displayPreferences.language)
         .overlay {
             if section.supportsQuickLook, let clip = historyInteraction.preview {
                 ZStack {
@@ -172,12 +180,14 @@ struct WorkspaceView: View {
         .sheet(item: $navigation.draft) { draft in
             StackEditor(draft: draft, save: model.saveDraft)
                 .environment(\.woolAccent, accent)
+                .environment(\.locale, model.displayPreferences.language.locale)
         }
         .sheet(item: $navigation.snippetDraft) { snippet in
             SnippetEditor(draft: snippet,
                           isNew: !model.data.snippets.contains { $0.id == snippet.id },
                           save: model.saveSnippet)
                 .environment(\.woolAccent, accent)
+                .environment(\.locale, model.displayPreferences.language.locale)
         }
         .sheet(item: $editingComposition) { composition in
             CompositionEditor(draft: composition,
@@ -185,44 +195,45 @@ struct WorkspaceView: View {
                               snippets: model.data.snippets,
                               save: model.saveComposition)
                 .environment(\.woolAccent, accent)
+                .environment(\.locale, model.displayPreferences.language.locale)
         }
         .confirmationDialog(clearTitle, isPresented: Binding(
             get: { confirmClear != nil }, set: { if !$0 { confirmClear = nil } }
         ), titleVisibility: .visible, presenting: confirmClear) { target in
             switch target {
             case .stack:
-                Button("清空粘贴栈", role: .destructive) { model.clearStack() }
-                Button("取消", role: .cancel) {}
+                Button(L("ws.dialog.clearStack.btn"), role: .destructive) { model.clearStack() }
+                Button(L("common.cancel"), role: .cancel) {}
             case .trash:
-                Button("倾倒回收站（保留出栈历史）") { model.emptyTrash(deleteFromHistory: false) }
-                Button("倾倒并永久删除所有历史", role: .destructive) { model.emptyTrash(deleteFromHistory: true) }
-                Button("取消", role: .cancel) {}
+                Button(L("ws.dialog.emptyTrash.keep")) { model.emptyTrash(deleteFromHistory: false) }
+                Button(L("ws.dialog.emptyTrash.all"), role: .destructive) { model.emptyTrash(deleteFromHistory: true) }
+                Button(L("common.cancel"), role: .cancel) {}
             default:
-                Button("永久清空历史", role: .destructive) { model.clearHistory() }
-                Button("取消", role: .cancel) {}
+                Button(L("ws.dialog.clearHistory.btn"), role: .destructive) { model.clearHistory() }
+                Button(L("common.cancel"), role: .cancel) {}
             }
         } message: { target in
             switch target {
-            case .stack: Text("待粘贴队列会清空，原始复制历史仍保留，按 ⌘Z 可撤销。")
-            case .trash: Text("已删除的记录会被永久清理；推荐保留出栈历史，若需释放大图片空间可选择全部删除。")
-            default: Text("历史、粘贴栈和回收站中的记录将被永久删除。")
+            case .stack: Text(L("ws.dialog.clearStack.msg"))
+            case .trash: Text(L("ws.dialog.emptyTrash.msg"))
+            default: Text(L("ws.dialog.clearHistory.msg"))
             }
         }
-        .confirmationDialog("删除组件？", isPresented: Binding(
+        .confirmationDialog(L("ws.dialog.deleteSnippet.title"), isPresented: Binding(
             get: { confirmSnippet != nil }, set: { if !$0 { confirmSnippet = nil } }
         ), titleVisibility: .visible, presenting: confirmSnippet) { snippet in
-            Button("删除组件", role: .destructive) { model.deleteSnippet(snippet.id) }
-            Button("取消", role: .cancel) {}
+            Button(L("ws.dialog.deleteSnippet.btn"), role: .destructive) { model.deleteSnippet(snippet.id) }
+            Button(L("common.cancel"), role: .cancel) {}
         } message: { snippet in
-            Text("「\(snippet.name)」也会从包含它的粘贴组合中移除。")
+            Text(L("ws.dialog.deleteSnippet.msg", snippet.name))
         }
     }
 
     private var clearTitle: String {
         switch confirmClear {
-        case .stack: return "清空粘贴栈？"
-        case .trash: return "倾倒回收站？"
-        default: return "清空所有复制历史？"
+        case .stack: return L("ws.dialog.clearStack.title")
+        case .trash: return L("ws.dialog.emptyTrash.title")
+        default: return L("ws.dialog.clearHistory.title")
         }
     }
 
@@ -246,8 +257,8 @@ struct WorkspaceView: View {
                         .frame(width: 24, height: 21)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("贴贴").font(.system(size: 15, weight: .semibold))
-                    Text("WoolClip").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.quiet)
+                    Text(L("app.name")).font(.system(size: 15, weight: .semibold))
+                    Text(L("app.brand.sub")).font(.system(size: 10, weight: .medium)).foregroundStyle(Color.quiet)
                 }
                 Spacer(minLength: 0)
             }
@@ -258,8 +269,8 @@ struct WorkspaceView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    sidebarGroup("剪贴板", items: [.stack, .history])
-                    sidebarGroup("复用与回收", items: [.snippets, .compositions, .trash])
+                    sidebarGroup(L("ws.sidebar.clipboard"), items: [.stack, .history])
+                    sidebarGroup(L("ws.sidebar.reuse"), items: [.snippets, .compositions, .trash])
                 }
                 .padding(.horizontal, 10)
             }
@@ -275,14 +286,14 @@ struct WorkspaceView: View {
                     Circle()
                         .fill(active ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange))
                         .frame(width: 6.5, height: 6.5)
-                    Text(model.preview ? "示例模式" : active ? "本地加密已开启" : "资料库受限")
+                    Text(model.preview ? L("ws.sidebar.previewMode") : active ? L("ws.sidebar.encrypted") : L("ws.sidebar.restricted"))
                         .font(.system(size: 11))
                         .foregroundStyle(Color.quiet)
                         .lineLimit(1)
                     Spacer()
                     Menu {
-                        Button("导入 JSON…") { transfer(.importFile) }
-                        Button("导出备份…") { transfer(.exportFile) }
+                        Button(L("prefs.backup.import")) { transfer(.importFile) }
+                        Button(L("prefs.backup.export")) { transfer(.exportFile) }
                     } label: {
                         Image(systemName: "tray.and.arrow.down")
                             .font(.system(size: 12))
@@ -292,7 +303,7 @@ struct WorkspaceView: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .disabled(!model.vaultAvailable)
-                    .help("导入或导出数据")
+                    .help(L("ws.sidebar.transferHelp"))
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 4)
@@ -328,7 +339,7 @@ struct WorkspaceView: View {
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(selected ? accent.primary : Color.quiet)
                     .frame(width: 18)
-                Text(item.rawValue)
+                Text(item.title)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.ink : Color.ink.opacity(0.84))
                 Spacer(minLength: 2)
@@ -374,7 +385,7 @@ struct WorkspaceView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1.5) {
                 HStack(spacing: 7) {
-                    Text(section.rawValue)
+                    Text(section.title)
                         .font(.system(size: 16, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
                     if let badge = toolbarCountBadge {
@@ -388,7 +399,7 @@ struct WorkspaceView: View {
                     }
                 }
                 Text(section == .stack && model.data.mode == .classic
-                     ? "当前为传统模式，粘贴栈已暂停保留，切回栈模式即可继续"
+                     ? L("ws.stack.pausedBanner")
                      : section.subtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
@@ -401,16 +412,16 @@ struct WorkspaceView: View {
                 .disabled(!model.vaultAvailable)
 
             if section == .stack {
-                primaryButton("新增", icon: "plus") { navigation.draft = model.draft(for: nil) }
+                primaryButton(L("ws.btn.new"), icon: "plus") { navigation.draft = model.draft(for: nil) }
                     .disabled(!model.vaultAvailable)
             } else if section == .snippets {
-                primaryButton("新建组件", icon: "plus") { navigation.snippetDraft = Snippet() }
+                primaryButton(L("ws.btn.newSnippet"), icon: "plus") { navigation.snippetDraft = Snippet() }
                     .disabled(!model.vaultAvailable)
             } else if section == .compositions, !model.data.snippets.isEmpty {
-                primaryButton("新建组合", icon: "plus") { editingComposition = Composition() }
+                primaryButton(L("ws.btn.newCombo"), icon: "plus") { editingComposition = Composition() }
                     .disabled(!model.vaultAvailable)
             } else if section == .trash, !model.data.trash.isEmpty {
-                Button("清空回收站") { confirmClear = .trash }
+                Button(L("ws.btn.emptyTrash")) { confirmClear = .trash }
                     .controlSize(.regular)
             }
         }
@@ -421,11 +432,11 @@ struct WorkspaceView: View {
 
     private var toolbarCountBadge: String? {
         switch section {
-        case .stack: return model.data.stack.isEmpty ? nil : "\(model.data.stack.count) 项"
-        case .history: return model.history.isEmpty ? nil : "\(model.history.count) 条"
-        case .snippets: return model.data.snippets.isEmpty ? nil : "\(model.data.snippets.count) 个"
-        case .compositions: return model.data.compositions.isEmpty ? nil : "\(model.data.compositions.count) 组"
-        case .trash: return model.data.trash.isEmpty ? nil : "\(model.data.trash.count) 张"
+        case .stack: return model.data.stack.isEmpty ? nil : L("ws.badge.stack", model.data.stack.count)
+        case .history: return model.history.isEmpty ? nil : L("ws.badge.history", model.history.count)
+        case .snippets: return model.data.snippets.isEmpty ? nil : L("ws.badge.snippets", model.data.snippets.count)
+        case .compositions: return model.data.compositions.isEmpty ? nil : L("ws.badge.combos", model.data.compositions.count)
+        case .trash: return model.data.trash.isEmpty ? nil : L("ws.badge.trash", model.data.trash.count)
         case .settings: return nil
         }
     }
@@ -437,7 +448,7 @@ struct WorkspaceView: View {
         let matches = stack.filter { $0.matches(stackSearch.trimmed) }
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                searchField("搜索待粘贴项", text: $stackSearch)
+                searchField(L("ws.stack.search"), text: $stackSearch)
 
                 // 1-click LIFO <-> FIFO order switcher
                 Button { model.toggleStackOrder() } label: {
@@ -454,18 +465,18 @@ struct WorkspaceView: View {
                     .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(accent.border, lineWidth: 0.75))
                 }
                 .buttonStyle(.plain)
-                .help("点击切换出栈顺序：后进先出（栈）或先进先出（队列）")
+                .help(L("popover.orderHelp"))
 
                 // Split Rule Dropdown Pill (Off / Line / Paragraph / Sentence / Tab / Custom)
                 Menu {
                     Button { model.setSplitRule(.off) } label: {
-                        Label("不自动拆分（整段入栈）", systemImage: model.data.splitRule == .off ? "checkmark" : "rectangle")
+                        Label(L("ws.stack.splitOffMenu"), systemImage: model.data.splitRule == .off ? "checkmark" : "rectangle")
                     }
                     Divider()
                     ForEach(SplitRule.activeCases) { rule in
                         let summary = SplitRule.summaryDelimiters(model.data.customSplitDelimiters)
                         let label = rule == .custom && !summary.isEmpty
-                            ? "\(rule.title)（\(summary)）"
+                            ? "\(rule.title) (\(summary))"
                             : rule.title
                         Button { model.setSplitRule(rule) } label: {
                             Label(label, systemImage: model.data.splitRule == rule ? "checkmark" : rule.icon)
@@ -476,7 +487,7 @@ struct WorkspaceView: View {
                         model.setSplitRule(.custom)
                         navigation.section = .settings
                     } label: {
-                        Label("自定义拆分符号组…", systemImage: "slider.horizontal.3")
+                        Label(L("popover.splitCustomMenu"), systemImage: "slider.horizontal.3")
                     }
                 } label: {
                     HStack(spacing: 4) {
@@ -503,7 +514,7 @@ struct WorkspaceView: View {
 
                 if model.needsAccessibility && !stack.isEmpty {
                     Button { _ = model.stageTopForStandardPaste() } label: {
-                        Text("手动取出")
+                        Text(L("popover.stageManual"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Color.ink)
                             .padding(.horizontal, 10)
@@ -515,7 +526,7 @@ struct WorkspaceView: View {
                 }
                 if !stack.isEmpty {
                     Button { confirmClear = .stack } label: {
-                        Text("清空")
+                        Text(L("common.clear"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Color.quiet)
                             .padding(.horizontal, 9)
@@ -534,10 +545,10 @@ struct WorkspaceView: View {
             }
 
             if matches.isEmpty {
-                empty(stack.isEmpty ? "粘贴栈为空" : "没有匹配的待粘贴项",
+                empty(stack.isEmpty ? L("popover.empty.stackEmpty") : L("ws.stack.emptyNoMatch"),
                       detail: stack.isEmpty
-                        ? "在任意应用中连续复制多条内容，再按 ⌘V 依次粘贴；点击右上角「新增」也可手动添加。"
-                        : "试试更换关键词。",
+                        ? L("ws.stack.emptyDetail")
+                        : L("ws.empty.tryKeyword"),
                       icon: "square.stack.3d.up")
             } else {
                 HistoryViewport(interaction: historyInteraction, items: matches.map(\.id), deleteScope: .stack) {
@@ -562,7 +573,7 @@ struct WorkspaceView: View {
                                                     .foregroundStyle(accent.primary)
                                                     .frame(width: 16, height: 16)
                                                     .background(accent.wash, in: Circle())
-                                            }.buttonStyle(.plain).help("粘贴次数 -1")
+                                            }.buttonStyle(.plain).help(L("action.usesMinus"))
                                         }
                                         Button { navigation.draft = model.draft(for: clip) } label: {
                                             PasteUsesLabel(count: model.data.uses(for: clip.id))
@@ -573,11 +584,11 @@ struct WorkspaceView: View {
                                                     .foregroundStyle(accent.primary)
                                                     .frame(width: 16, height: 16)
                                                     .background(accent.wash, in: Circle())
-                                            }.buttonStyle(.plain).help("粘贴次数 +1")
+                                            }.buttonStyle(.plain).help(L("action.usesPlus"))
                                         }
                                     }
                                 } else if isNext {
-                                    Text("下一项")
+                                    Text(L("popover.nextBadge"))
                                         .font(.system(size: 10.5, weight: .semibold))
                                         .foregroundStyle(accent.primary)
                                         .padding(.horizontal, 7)
@@ -585,14 +596,14 @@ struct WorkspaceView: View {
                                         .background(accent.wash, in: Capsule())
                                 }
                                 if hoveredID == clip.id || isSelected {
-                                    iconButton("doc.on.doc", "复制到剪贴板") { model.copyClip(clip) }
-                                    iconButton("eye", clip.displayKind == .link ? "预览网页（空格）" : "快速预览（空格）") {
+                                    iconButton("doc.on.doc", L("action.copyToClipboard")) { model.copyClip(clip) }
+                                    iconButton("eye", clip.displayKind == .link ? L("action.previewWeb") : L("action.quickLook")) {
                                         searchFocused = false
                                         historyInteraction.select(clip)
                                         historyInteraction.preview = clip
                                     }
-                                    iconButton("pencil", "编辑内容与次数") { navigation.draft = model.draft(for: clip) }
-                                    iconButton("minus.circle", "移出粘贴栈") { model.removeFromStack(clip.id) }
+                                    iconButton("pencil", L("action.editItemShort")) { navigation.draft = model.draft(for: clip) }
+                                    iconButton("minus.circle", L("action.removeFromStack")) { model.removeFromStack(clip.id) }
                                 }
                                 ReorderHandle(payload: RowReorder(list: stackDragList, item: clip.id), label: clip.title)
                             }
@@ -615,11 +626,11 @@ struct WorkspaceView: View {
                 }
             }
 
-            footer(left: "\(matches.count) 项待粘贴 · \(model.data.stackOrder.title)",
+            footer(left: L("ws.stack.footerLeft", matches.count, model.data.stackOrder.title),
                    keycap: "⌘ V",
                    right: model.data.mode == .stack
-                       ? (model.data.autoReturnToClassicWhenEmpty ? "依次粘贴 · 贴完自动切回传统模式" : "依次粘贴 · 空格预览 · 拖动调序")
-                       : "传统模式中 · 粘贴栈已暂停")
+                       ? (model.data.autoReturnToClassicWhenEmpty ? L("ws.stack.footerAutoReturn") : L("ws.stack.footerNormal"))
+                       : L("ws.stack.footerPaused"))
         }
     }
 
@@ -640,19 +651,19 @@ struct WorkspaceView: View {
         return VStack(spacing: 0) {
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    searchField("搜索内容、网页标题、来源应用或网址", text: $search)
+                    searchField(L("ws.history.search"), text: $search)
 
                     // Mode origin filter (Unified history with optional mode filter)
                     Menu {
-                        Button { modeFilter = nil } label: { Label("全部模式来源", systemImage: modeFilter == nil ? "checkmark" : "circle.grid.2x2") }
+                        Button { modeFilter = nil } label: { Label(L("ws.history.sourceAll"), systemImage: modeFilter == nil ? "checkmark" : "circle.grid.2x2") }
                         Divider()
-                        Button { modeFilter = .stack } label: { Label("仅栈模式复制", systemImage: modeFilter == .stack ? "checkmark" : "square.stack.3d.up") }
-                        Button { modeFilter = .classic } label: { Label("仅传统模式复制", systemImage: modeFilter == .classic ? "checkmark" : "doc.on.clipboard") }
+                        Button { modeFilter = .stack } label: { Label(L("ws.history.sourceStack"), systemImage: modeFilter == .stack ? "checkmark" : "square.stack.3d.up") }
+                        Button { modeFilter = .classic } label: { Label(L("ws.history.sourceClassic"), systemImage: modeFilter == .classic ? "checkmark" : "doc.on.clipboard") }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "line.3.horizontal.decrease.circle")
                                 .font(.system(size: 11.5))
-                            Text(modeFilter == nil ? "全部来源" : modeFilter == .stack ? "栈模式" : "传统模式")
+                            Text(modeFilter == nil ? L("ws.history.sourceAllShort") : modeFilter == .stack ? L("mode.stack") : L("mode.classic"))
                                 .font(.system(size: 11.5, weight: .medium))
                         }
                         .foregroundStyle(modeFilter == nil ? Color.quiet : accent.primary)
@@ -668,7 +679,7 @@ struct WorkspaceView: View {
 
                     if !model.data.history.isEmpty {
                         Menu {
-                            Button("清空复制历史…", role: .destructive) { confirmClear = .history }
+                            Button(L("ws.history.clearMenu"), role: .destructive) { confirmClear = .history }
                         } label: {
                             Image(systemName: "ellipsis.circle")
                                 .font(.system(size: 15))
@@ -677,19 +688,19 @@ struct WorkspaceView: View {
                         .menuStyle(.borderlessButton)
                         .menuIndicator(.hidden)
                         .fixedSize()
-                        .accessibilityLabel("历史操作")
+                        .accessibilityLabel(L("ws.history.menuA11y"))
                     }
                 }
 
                 // Clean horizontal category filter pills
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        filterChip("全部", icon: nil, active: filter == nil && !onlyPinned && !onlySensitive) {
+                        filterChip(L("filter.all"), icon: nil, active: filter == nil && !onlyPinned && !onlySensitive) {
                             filter = nil
                             onlyPinned = false
                             onlySensitive = false
                         }
-                        filterChip("收藏", icon: "star.fill", active: onlyPinned, tint: .orange) {
+                        filterChip(L("filter.pinned"), icon: "star.fill", active: onlyPinned, tint: .orange) {
                             onlyPinned.toggle()
                         }
                         ForEach([ClipboardKind.text, .link, .code, .image, .file, .email, .color], id: \.self) { kind in
@@ -698,7 +709,7 @@ struct WorkspaceView: View {
                                 filter = filter == kind ? nil : kind
                             }
                         }
-                        filterChip("敏感", icon: "lock.shield", active: onlySensitive, tint: Color(nsColor: .systemOrange)) {
+                        filterChip(L("ws.history.filterSensitive"), icon: "lock.shield", active: onlySensitive, tint: Color(nsColor: .systemOrange)) {
                             filter = nil
                             onlySensitive.toggle()
                         }
@@ -715,8 +726,8 @@ struct WorkspaceView: View {
             }
 
             if matches.isEmpty {
-                empty(model.history.isEmpty ? "还没有剪贴记录" : "没有匹配的记录",
-                      detail: model.history.isEmpty ? "你在栈模式和传统模式复制的内容都会统一归档在这里。" : "试试清除筛选条件或更换关键词。",
+                empty(model.history.isEmpty ? L("ws.history.emptyTitle") : L("ws.history.emptyNoMatch"),
+                      detail: model.history.isEmpty ? L("ws.history.emptyDetail") : L("ws.history.emptyFilterDetail"),
                       icon: model.history.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
             } else {
                 HistoryViewport(interaction: historyInteraction, items: matches.map(\.id), deleteScope: .history) {
@@ -737,40 +748,40 @@ struct WorkspaceView: View {
                                 }
                                 if isHovered || isSelected {
                                     iconButton(clip.isPinned ? "star.fill" : "star",
-                                               clip.isPinned ? "取消收藏" : "收藏记录",
+                                               clip.isPinned ? L("action.unpin") : L("action.pin"),
                                                tint: clip.isPinned ? .orange : Color.quiet) {
                                         model.togglePin(clip.id)
                                     }
-                                    iconButton("eye", clip.displayKind == .link ? "预览网页（空格）" : "快速预览（空格）") {
+                                    iconButton("eye", clip.displayKind == .link ? L("action.previewWeb") : L("action.quickLook")) {
                                         searchFocused = false
                                         historyInteraction.select(clip)
                                         historyInteraction.preview = clip
                                     }
-                                    iconButton("square.stack.3d.up", "放到栈顶") { model.queueClip(clip) }
-                                    iconButton("arrow.down.to.line", "粘贴到原光标（⏎）") { paste(clip) }
+                                    iconButton("square.stack.3d.up", L("ql.btn.queueTop")) { model.queueClip(clip) }
+                                    iconButton("arrow.down.to.line", L("action.pasteToCursorKey")) { paste(clip) }
                                 }
-                                rowMenu(accessibility: "记录操作") {
-                                    Button(clip.displayKind == .link ? "预览网页（空格）" : "完整预览（空格）") {
+                                rowMenu(accessibility: L("ws.history.rowMenuA11y")) {
+                                    Button(clip.displayKind == .link ? L("action.previewWeb") : L("action.fullPreview")) {
                                         searchFocused = false
                                         historyInteraction.select(clip)
                                         historyInteraction.preview = clip
                                     }
-                                    Button("粘贴到原光标") { paste(clip) }
+                                    Button(L("action.pasteToCursor")) { paste(clip) }
                                     Divider()
-                                    Button("复制") { model.copyClip(clip) }
+                                    Button(L("common.copy")) { model.copyClip(clip) }
                                     if [.text, .code, .other].contains(clip.displayKind) {
-                                        Button("复制纯文本") { model.copyPlainText(clip) }
-                                        Button("合并换行并复制（去 PDF 断行）") { model.copyMergedLines(clip) }
+                                        Button(L("action.copyPlainText")) { model.copyPlainText(clip) }
+                                        Button(L("action.mergeLines")) { model.copyMergedLines(clip) }
                                     }
-                                    Button("放到栈顶") { model.queueClip(clip) }
+                                    Button(L("ql.btn.queueTop")) { model.queueClip(clip) }
                                     let splitOptions = model.availableSplitRules(for: clip)
                                     if !splitOptions.isEmpty {
-                                        Menu("拆分入粘贴栈") {
+                                        Menu(L("action.splitIntoStack")) {
                                             ForEach(splitOptions, id: \.rule) { option in
                                                 let summary = SplitRule.summaryDelimiters(model.data.customSplitDelimiters)
                                                 let title = option.rule == .custom && !summary.isEmpty
-                                                    ? "按「\(summary)」拆分（\(option.count) 项）"
-                                                    : "\(option.rule.title)（\(option.count) 项）"
+                                                    ? L("action.splitCustomOption", summary, option.count)
+                                                    : L("action.splitRuleOption", option.rule.title, option.count)
                                                 Button { model.splitClipIntoStack(clip, rule: option.rule) } label: {
                                                     Label(title, systemImage: option.rule.icon)
                                                 }
@@ -778,13 +789,13 @@ struct WorkspaceView: View {
                                         }
                                     }
                                     Divider()
-                                    Button(clip.isPinned ? "取消收藏" : "收藏记录") { model.togglePin(clip.id) }
-                                    Button("存为常用组件…") { navigation.snippetDraft = model.snippetDraft(from: clip) }
+                                    Button(clip.isPinned ? L("action.unpin") : L("action.pin")) { model.togglePin(clip.id) }
+                                    Button(L("action.saveAsSnippet")) { navigation.snippetDraft = model.snippetDraft(from: clip) }
                                     if let address = model.displayAddress(for: clip) {
-                                        Button(address.isFileURL ? "在 Finder 中显示" : "在浏览器中打开") { model.openAddress(address) }
+                                        Button(address.isFileURL ? L("ql.revealInFinder") : L("ql.openInBrowser")) { model.openAddress(address) }
                                     }
                                     Divider()
-                                    Button("移入回收站", role: .destructive) { model.deleteClip(clip.id) }
+                                    Button(L("action.moveToTrash"), role: .destructive) { model.deleteClip(clip.id) }
                                 }
                             }
                             .historyRowFrame(clip.id, in: historyInteraction)
@@ -800,9 +811,9 @@ struct WorkspaceView: View {
                 }
             }
 
-            footer(left: "\(matches.count) 条记录",
+            footer(left: L("ws.history.footerLeft", matches.count),
                    keycap: "⇧ / ⌫ / ⌘Z",
-                   right: "Shift 多选 · Delete 删除 · ⌘Z 撤销 · 空格预览")
+                   right: L("ws.history.footerRight"))
         }
     }
 
@@ -835,15 +846,15 @@ struct WorkspaceView: View {
         }
         return VStack(spacing: 0) {
             if !model.data.snippets.isEmpty {
-                searchField("搜索常用组件名称或类型", text: $snippetSearch)
+                searchField(L("ws.snippets.search"), text: $snippetSearch)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 12)
             }
             if items.isEmpty {
-                empty(model.data.snippets.isEmpty ? "还没有常用组件" : "没有匹配的组件",
+                empty(model.data.snippets.isEmpty ? L("ws.snippets.emptyTitle") : L("ws.snippets.emptyNoMatch"),
                       detail: model.data.snippets.isEmpty
-                        ? "保存常填的手机号、开票税号、学号、邮箱或地址；也可在复制历史中右键「存为常用组件」。"
-                        : "试试其他关键词。",
+                        ? L("ws.snippets.emptyDetail")
+                        : L("ws.empty.tryKeyword"),
                       icon: "square.grid.2x2")
             } else {
                 ScrollView {
@@ -851,11 +862,11 @@ struct WorkspaceView: View {
                         ForEach(items) { item in
                             card(icon: item.kind.icon, iconTint: item.kind.badgeTint,
                                  title: item.name, detail: "\(item.kind.title)  ·  \(item.preview)") {
-                                Button("复制") { model.copySnippet(item) }
+                                Button(L("common.copy")) { model.copySnippet(item) }
                                     .controlSize(.small)
-                                rowMenu(accessibility: "组件操作") {
-                                    Button("编辑组件…") { navigation.snippetDraft = item }
-                                    Button("删除组件…", role: .destructive) { confirmSnippet = item }
+                                rowMenu(accessibility: L("ws.snippets.menuA11y")) {
+                                    Button(L("ws.snippets.edit")) { navigation.snippetDraft = item }
+                                    Button(L("ws.snippets.delete"), role: .destructive) { confirmSnippet = item }
                                 }
                             }
                         }
@@ -864,7 +875,7 @@ struct WorkspaceView: View {
                     .padding(.bottom, 16)
                 }
             }
-            footer(left: "\(model.data.snippets.count) 个组件", keycap: nil, right: "敏感内容在列表中自动遮挡")
+            footer(left: L("ws.snippets.footerLeft", model.data.snippets.count), keycap: nil, right: L("ws.snippets.footerRight"))
         }
     }
 
@@ -877,15 +888,15 @@ struct WorkspaceView: View {
         }
         return VStack(spacing: 0) {
             if !model.data.compositions.isEmpty {
-                searchField("搜索组合名称", text: $compositionSearch)
+                searchField(L("popover.searchCombos"), text: $compositionSearch)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 12)
             }
             if items.isEmpty {
-                empty(model.data.compositions.isEmpty ? "还没有粘贴组合" : "没有匹配的组合",
+                empty(model.data.compositions.isEmpty ? L("popover.combos.empty") : L("popover.combos.noMatch"),
                       detail: model.data.snippets.isEmpty
-                        ? "先在「常用组件」里添加字段，再把它们按填表顺序组合成一键模板。"
-                        : "点击右上角「新建组合」，选择组件并拖动手柄排好粘贴顺序。",
+                        ? L("ws.combos.emptyDetailNone")
+                        : L("ws.combos.emptyDetailSome"),
                       icon: "rectangle.stack")
             } else {
                 ScrollView {
@@ -895,17 +906,17 @@ struct WorkspaceView: View {
                             let ready = (1...Composition.limit).contains(parts.count)
                             card(icon: "rectangle.stack.fill", iconTint: accent.primary,
                                  title: item.name,
-                                 detail: parts.isEmpty ? "请编辑组合并添加组件" : parts.map(\.name).joined(separator: "  →  ")) {
-                                Button(model.data.mode == .stack ? "一键入栈" : "切换并入栈") { model.copyComposition(item) }
+                                 detail: parts.isEmpty ? L("ws.combos.editHint") : parts.map(\.name).joined(separator: "  →  ")) {
+                                Button(model.data.mode == .stack ? L("popover.combos.queueBtn") : L("ws.combos.switchAndQueue")) { model.copyComposition(item) }
                                     .buttonStyle(.borderedProminent)
                                     .tint(accent.buttonFill)
                                     .controlSize(.small)
                                     .disabled(!ready)
-                                    .help(model.data.mode == .stack ? "按组合顺序逐项放入栈顶" : "切到栈模式并按组合顺序入栈")
-                                rowMenu(accessibility: "组合操作") {
-                                    Button("编辑组合…") { editingComposition = item }
+                                    .help(model.data.mode == .stack ? L("ws.combos.queueHelpStack") : L("ws.combos.queueHelpClassic"))
+                                rowMenu(accessibility: L("ws.combos.menuA11y")) {
+                                    Button(L("ws.combos.edit")) { editingComposition = item }
                                     Divider()
-                                    Button("删除组合", role: .destructive) { model.deleteComposition(item.id) }
+                                    Button(L("ws.combos.delete"), role: .destructive) { model.deleteComposition(item.id) }
                                 }
                             }
                         }
@@ -914,7 +925,7 @@ struct WorkspaceView: View {
                     .padding(.bottom, 16)
                 }
             }
-            footer(left: "\(model.data.compositions.count) 个组合", keycap: nil, right: "每组最多 \(Composition.limit) 项 · 菜单栏浮窗也可直接触发")
+            footer(left: L("popover.footer.combos", model.data.compositions.count), keycap: nil, right: L("ws.combos.footerRight", Composition.limit))
         }
     }
 
@@ -934,7 +945,7 @@ struct WorkspaceView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 10.5))
-                        Text("定时倾倒：\(model.data.trashAutoEmpty.shortTitle)")
+                        Text(L("ws.trash.autoEmptyPrefix", model.data.trashAutoEmpty.shortTitle))
                             .font(.system(size: 11.5, weight: .medium))
                         Image(systemName: "chevron.down")
                             .font(.system(size: 8.5, weight: .semibold))
@@ -951,7 +962,7 @@ struct WorkspaceView: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("设置回收站自动倾倒时间（默认不自动倾倒）")
+                .help(L("ws.trash.autoEmptyHelp"))
 
                 Spacer()
 
@@ -960,7 +971,7 @@ struct WorkspaceView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "arrow.uturn.backward")
                                 .font(.system(size: 10.5, weight: .semibold))
-                            Text("撤销（⌘Z）")
+                            Text(L("ws.trash.undoBtn"))
                                 .font(.system(size: 11.5, weight: .medium))
                         }
                         .foregroundStyle(accent.primary)
@@ -977,7 +988,7 @@ struct WorkspaceView: View {
             .padding(.bottom, 6)
 
             if model.trashIsFull {
-                banner("回收站记录较多，可手动倾倒以释放空间。", action: "倾倒", symbol: "exclamationmark.circle.fill") {
+                banner(L("ws.trash.fullBanner"), action: L("ws.trash.emptyBtnShort"), symbol: "exclamationmark.circle.fill") {
                     confirmClear = .trash
                 }
                 .padding(.horizontal, 22)
@@ -991,7 +1002,7 @@ struct WorkspaceView: View {
             }
 
             if model.data.trash.isEmpty {
-                empty("回收站为空", detail: "按 ⌫ 删除的记录和已出栈的便签都会暂存在这里，随时可恢复或按 ⌘Z 撤销。", icon: "trash")
+                empty(L("ws.trash.emptyTitle"), detail: L("ws.trash.emptyDetail"), icon: "trash")
             } else {
                 HistoryViewport(interaction: historyInteraction, items: model.trash.map(\.clip.id), deleteScope: .trash) {
                     LazyVStack(spacing: 6) {
@@ -1012,15 +1023,15 @@ struct WorkspaceView: View {
                                     .padding(.vertical, 2.5)
                                     .background((isDeleted ? Color(nsColor: .systemRed).opacity(0.10) : accent.wash), in: Capsule())
 
-                                iconButton("eye", "快速预览（空格）") {
+                                iconButton("eye", L("action.quickLook")) {
                                     historyInteraction.select(clip)
                                     historyInteraction.preview = clip
                                 }
-                                Button(isDeleted ? "恢复到历史" : "放回栈顶") {
+                                Button(isDeleted ? L("ws.trash.restoreHistory") : L("ws.trash.restoreTop")) {
                                     model.restoreFromTrash(entry.note.id)
                                 }
                                 .controlSize(.small)
-                                iconButton("trash", "彻底删除") {
+                                iconButton("trash", L("action.deleteForever")) {
                                     _ = model.permanentlyDeleteFromTrash([entry.note.id])
                                 }
                             }
@@ -1037,9 +1048,9 @@ struct WorkspaceView: View {
                     .padding(.bottom, 16)
                 }
             }
-            footer(left: "\(model.data.trash.count) 项 · \(ByteCountFormatter.string(fromByteCount: Int64(model.trashBytes), countStyle: .file))",
+            footer(left: L("ws.trash.footerLeft", model.data.trash.count, ByteCountFormatter.string(fromByteCount: Int64(model.trashBytes), countStyle: .file)),
                    keycap: "⌫ / ⌘Z",
-                   right: "定时倾倒：\(model.data.trashAutoEmpty.shortTitle)")
+                   right: L("ws.trash.autoEmptyPrefix", model.data.trashAutoEmpty.shortTitle))
         }
     }
 
@@ -1049,18 +1060,18 @@ struct WorkspaceView: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 12.5))
                 .foregroundStyle(accent.primary)
-            Text("已选中 \(ids.count) 项")
+            Text(L("ws.batch.selected", ids.count))
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
             Spacer()
             if scope == .history {
-                Button("放到栈顶") {
+                Button(L("ql.btn.queueTop")) {
                     model.queueClips(ids)
                     historyInteraction.resetSelection()
                 }
                 .controlSize(.small)
             } else if scope == .trash {
-                Button("恢复选中") {
+                Button(L("ws.batch.restore")) {
                     model.restoreMultipleFromTrash(ids)
                     historyInteraction.resetSelection()
                 }
@@ -1075,10 +1086,10 @@ struct WorkspaceView: View {
                 }
                 historyInteraction.resetSelection()
             } label: {
-                Label(scope == .trash ? "彻底删除 (⌫)" : "移入回收站 (⌫)", systemImage: "trash")
+                Label(scope == .trash ? L("ws.batch.deleteForever") : L("ws.batch.moveToTrash"), systemImage: "trash")
             }
             .controlSize(.small)
-            Button("取消选择") { historyInteraction.resetSelection() }
+            Button(L("ws.batch.deselect")) { historyInteraction.resetSelection() }
                 .buttonStyle(.plain)
                 .font(.system(size: 11.5))
                 .foregroundStyle(Color.quiet)
@@ -1107,7 +1118,7 @@ struct WorkspaceView: View {
                         .foregroundStyle(Color.quiet)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("清除搜索")
+                .accessibilityLabel(L("common.clearSearch"))
             }
         }
         .padding(.horizontal, 10)
@@ -1211,28 +1222,28 @@ struct WorkspaceView: View {
                 .allowsHitTesting(false)
         )
         .contextMenu {
-            Button(clip.displayKind == .link ? "预览网页（空格）" : "快速预览（空格）") {
+            Button(clip.displayKind == .link ? L("action.previewWeb") : L("action.quickLook")) {
                 historyInteraction.select(clip)
                 historyInteraction.preview = clip
             }
-            Button("粘贴到原光标") { paste(clip) }
+            Button(L("action.pasteToCursor")) { paste(clip) }
             Divider()
-            Button("复制") { model.copyClip(clip) }
+            Button(L("common.copy")) { model.copyClip(clip) }
             if [.text, .code, .other].contains(clip.displayKind) {
-                Button("复制纯文本") { model.copyPlainText(clip) }
-                Button("合并换行并复制（去 PDF 断行）") { model.copyMergedLines(clip) }
+                Button(L("action.copyPlainText")) { model.copyPlainText(clip) }
+                Button(L("action.mergeLines")) { model.copyMergedLines(clip) }
             }
             if !model.data.stack.contains(clip.id) {
-                Button("放到栈顶") { model.queueClip(clip) }
+                Button(L("ql.btn.queueTop")) { model.queueClip(clip) }
             }
             let splitOptions = model.availableSplitRules(for: clip)
             if !splitOptions.isEmpty {
-                Menu("拆分入粘贴栈") {
+                Menu(L("action.splitIntoStack")) {
                     ForEach(splitOptions, id: \.rule) { option in
                         let summary = SplitRule.summaryDelimiters(model.data.customSplitDelimiters)
                         let title = option.rule == .custom && !summary.isEmpty
-                            ? "按「\(summary)」拆分（\(option.count) 项）"
-                            : "\(option.rule.title)（\(option.count) 项）"
+                            ? L("action.splitCustomOption", summary, option.count)
+                            : L("action.splitRuleOption", option.rule.title, option.count)
                         Button { model.splitClipIntoStack(clip, rule: option.rule) } label: {
                             Label(title, systemImage: option.rule.icon)
                         }
@@ -1240,27 +1251,27 @@ struct WorkspaceView: View {
                 }
             }
             Divider()
-            Button(clip.isPinned ? "取消收藏" : "收藏记录") { model.togglePin(clip.id) }
-            Button("存为常用组件…") { navigation.snippetDraft = model.snippetDraft(from: clip) }
+            Button(clip.isPinned ? L("action.unpin") : L("action.pin")) { model.togglePin(clip.id) }
+            Button(L("action.saveAsSnippet")) { navigation.snippetDraft = model.snippetDraft(from: clip) }
             if let address = model.displayAddress(for: clip) {
-                Button(address.isFileURL ? "在 Finder 中显示" : "在浏览器中打开") { model.openAddress(address) }
+                Button(address.isFileURL ? L("ql.revealInFinder") : L("ql.openInBrowser")) { model.openAddress(address) }
             }
             Divider()
             let targets = historyInteraction.isSelected(clip.id) && historyInteraction.selectedIDs.count > 1
                 ? historyInteraction.orderedSelectedIDs()
                 : [clip.id]
             if section == .trash {
-                Button(targets.count > 1 ? "彻底删除选中的 \(targets.count) 项" : "彻底删除", role: .destructive) {
+                Button(targets.count > 1 ? L("action.deleteForeverMany", targets.count) : L("action.deleteForever"), role: .destructive) {
                     _ = model.permanentlyDeleteFromTrash(targets)
                     historyInteraction.resetSelection()
                 }
             } else if section == .stack {
-                Button(targets.count > 1 ? "将选中的 \(targets.count) 项移出到回收站" : "移出到回收站", role: .destructive) {
+                Button(targets.count > 1 ? L("action.moveOutToTrashMany", targets.count) : L("action.moveOutToTrash"), role: .destructive) {
                     _ = model.softDeleteClips(targets, fromStackOnly: true)
                     historyInteraction.resetSelection()
                 }
             } else {
-                Button(targets.count > 1 ? "将选中的 \(targets.count) 项移入回收站" : "移入回收站", role: .destructive) {
+                Button(targets.count > 1 ? L("action.moveToTrashMany", targets.count) : L("action.moveToTrash"), role: .destructive) {
                     _ = model.softDeleteClips(targets, fromStackOnly: false)
                     historyInteraction.resetSelection()
                 }
@@ -1409,36 +1420,36 @@ private struct SnippetEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text(isNew ? "新建常用组件" : "编辑常用组件")
+            Text(isNew ? L("snippetEditor.title.new") : L("snippetEditor.title.edit"))
                 .font(.system(size: 18, weight: .semibold))
-            TextField("组件名称（如：开票税号、收件地址）", text: $draft.name)
+            TextField(L("snippetEditor.namePlaceholder"), text: $draft.name)
                 .textFieldStyle(.roundedBorder)
-            Picker("类型", selection: $draft.kind) {
+            Picker(L("snippetEditor.kind"), selection: $draft.kind) {
                 ForEach(ClipboardKind.snippetKinds) { kind in Text(kind.title).tag(kind) }
             }
             if draft.kind.isSensitive {
                 HStack {
-                    if reveal { TextField("内容", text: $draft.value).textFieldStyle(.roundedBorder) }
-                    else { SecureField("内容", text: $draft.value).textFieldStyle(.roundedBorder) }
-                    iconButton(reveal ? "eye.slash" : "eye", reveal ? "隐藏内容" : "显示内容") { reveal.toggle() }
+                    if reveal { TextField(L("snippetEditor.value"), text: $draft.value).textFieldStyle(.roundedBorder) }
+                    else { SecureField(L("snippetEditor.value"), text: $draft.value).textFieldStyle(.roundedBorder) }
+                    iconButton(reveal ? "eye.slash" : "eye", reveal ? L("snippetEditor.hideValue") : L("snippetEditor.showValue")) { reveal.toggle() }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("内容").font(.system(size: 11.5)).foregroundStyle(Color.quiet)
+                    Text(L("snippetEditor.value")).font(.system(size: 11.5)).foregroundStyle(Color.quiet)
                     TextEditor(text: $draft.value)
                         .font(draft.kind == .code ? .system(size: 12.5, design: .monospaced) : .system(size: 13))
                         .frame(height: 92)
                         .padding(4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
-                        .accessibilityLabel("内容")
+                        .accessibilityLabel(L("snippetEditor.value"))
                 }
             }
-            if failed { Text("保存失败，请检查本机资料库后重试。").foregroundStyle(.red).font(.system(size: 12)) }
+            if failed { Text(L("snippetEditor.saveFailed")).foregroundStyle(.red).font(.system(size: 12)) }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(L("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("common.save")) {
                     draft.name = draft.name.trimmed
                     if save(draft) { dismiss() } else { failed = true }
                 }
@@ -1465,18 +1476,18 @@ private struct CompositionEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? "新建粘贴组合" : "编辑粘贴组合")
+            Text(isNew ? L("comboEditor.title.new") : L("comboEditor.title.edit"))
                 .font(.system(size: 18, weight: .semibold))
-            TextField("组合名称（如：报销开票、简历投递）", text: $draft.name)
+            TextField(L("comboEditor.namePlaceholder"), text: $draft.name)
                 .textFieldStyle(.roundedBorder)
             HStack {
-                Text("\(draft.components.count) / \(Composition.limit) 项")
+                Text(L("comboEditor.count", draft.components.count, Composition.limit))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Color.quiet)
                 Spacer()
                 let available = snippets.filter { !draft.components.contains($0.id) }
-                Menu("添加组件") {
+                Menu(L("comboEditor.addSnippet")) {
                     ForEach(available) { snippet in
                         Button { draft.components.append(snippet.id) } label: {
                             Label(snippet.name, systemImage: snippet.kind.icon)
@@ -1487,7 +1498,7 @@ private struct CompositionEditor: View {
                 .disabled(available.isEmpty || draft.components.count >= Composition.limit)
             }
             if draft.components.isEmpty {
-                Text("添加组件后，可拖动手柄调整粘贴顺序。")
+                Text(L("comboEditor.emptyHint"))
                     .foregroundStyle(Color.quiet)
                     .font(.system(size: 12.5))
                     .frame(maxWidth: .infinity, minHeight: 100)
@@ -1510,9 +1521,9 @@ private struct CompositionEditor: View {
                                     Text(snippet.name).lineLimit(1)
                                     Spacer()
                                     ReorderHandle(payload: RowReorder(list: dragList, item: id), label: snippet.name)
-                                        .accessibilityAction(named: Text("向上移动")) { draft.move(id, by: -1) }
-                                        .accessibilityAction(named: Text("向下移动")) { draft.move(id, by: 1) }
-                                    iconButton("minus.circle", "移除 \(snippet.name)") {
+                                        .accessibilityAction(named: Text(L("comboEditor.moveUp"))) { draft.move(id, by: -1) }
+                                        .accessibilityAction(named: Text(L("comboEditor.moveDown"))) { draft.move(id, by: 1) }
+                                    iconButton("minus.circle", L("comboEditor.removeSnippet", snippet.name)) {
                                         draft.components.removeAll { $0 == id }
                                     }
                                 }
@@ -1531,11 +1542,11 @@ private struct CompositionEditor: View {
                 }
                 .frame(height: min(CGFloat(draft.components.count * 44), 220))
             }
-            if failed { Text("保存失败，请检查本机资料库后重试。").foregroundStyle(.red).font(.system(size: 12)) }
+            if failed { Text(L("snippetEditor.saveFailed")).foregroundStyle(.red).font(.system(size: 12)) }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(L("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("common.save")) {
                     draft.name = draft.name.trimmed
                     if save(draft) { dismiss() } else { failed = true }
                 }

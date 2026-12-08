@@ -17,6 +17,9 @@ bundle="$scratch/贴贴.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp "$source_dir/Packaging/Info.plist" "$bundle/Contents/Info.plist"
 ditto "$source_dir/Packaging/Rive" "$bundle/Contents/Resources/Rive"
+for lproj in "$source_dir"/Packaging/Localization/*.lproj; do
+    ditto "$lproj" "$bundle/Contents/Resources/$(basename "$lproj")"
+done
 for architecture in arm64 x86_64; do
     xcrun --sdk macosx swiftc -target "$architecture-apple-macosx13.0" -swift-version 5 \
         -module-cache-path "$scratch/cache" -O -whole-module-optimization -module-name StackPaste \

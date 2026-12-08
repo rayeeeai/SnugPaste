@@ -1,9 +1,9 @@
-# 贴贴 · WoolClip
+# 贴贴 · SnugPaste
 
-> 连续复制，顺序贴完。纯原生 macOS 13+ 粘贴栈效率剪贴板，附带 Rive 矢量互动桌面小羊。
+> 连续复制，顺序贴完。纯原生 macOS 13+ 粘贴栈效率剪贴板，支持 5 国语言（简体中文 / 繁體中文 / English / 日本語 / 한국어），附带 Rive 矢量互动桌面小羊。
 
 - **在线互动官网（GitHub Pages）**：[https://rayeeeai.github.io/StackPaste/](https://rayeeeai.github.io/StackPaste/)
-- **直接下载安装包（macOS Universal）**：[下载 WoolClip-macOS.dmg](https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.dmg) · [下载 WoolClip-macOS.zip](https://github.com/rayeeeai/StackPaste/releases/latest/download/WoolClip-macOS.zip) · [查看全部 Releases](https://github.com/rayeeeai/StackPaste/releases/latest)
+- **直接下载安装包（macOS Universal）**：[下载 SnugPaste-macOS.dmg](https://github.com/rayeeeai/StackPaste/releases/latest/download/SnugPaste-macOS.dmg) · [下载 SnugPaste-macOS.zip](https://github.com/rayeeeai/StackPaste/releases/latest/download/SnugPaste-macOS.zip) · [查看全部 Releases](https://github.com/rayeeeai/StackPaste/releases/latest)
 
 ## 核心特性
 
@@ -19,8 +19,9 @@
   - 支持 `Shift` 区间多选、`⌘` 点选与键盘 `⌫` 批量移入回收站；回收站默认**不自动倾倒**（也可按需设为 1 / 7 / 30 天自动清理），按 `⌘Z` 即可连同栈内顺序与剩余次数完整复原。
 - **Rive 矢量桌面小羊**：
   - 原生 `Sheep.riv` 状态机驱动，支持 `25%–250%` 无损缩放、自定义空闲动作与间隔（办公、喝茶、听音乐、看书、眨眼），双击小羊秒切栈模式（竖耳）与传统模式（垂耳）。
-- **端侧安全与原生视觉细节**：
-  - 11 类智能语义识别（链接、色值、代码、邮箱、隐私脱敏手机号等），并针对中文日常对话防误判。
+- **多语言与端侧安全**：
+  - 原生 `.lproj` 代码与文案分离架构，支持在设置中一键热切换 **简体中文、繁體中文、English、日本語、한국어**（或默认跟随 macOS 系统语言）。
+  - 11 类智能语义识别（链接、色值、代码、邮箱、隐私脱敏手机号等），并针对日常对话防误判。
   - 历史记录通过 macOS Keychain 密钥进行 **AES-256-GCM 本地加密**，零账号零上传；内置 4 套苹果原生材质主题与 5 套可切换菜单栏图标（默认保留线稿小羊）。
 
 ## 首次打开提示

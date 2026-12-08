@@ -28,7 +28,7 @@ struct StackEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Text(draft.clip == nil ? "新增待粘贴项" : "编辑待粘贴项")
+            Text(draft.clip == nil ? L("editor.title.new") : L("editor.title.edit"))
                 .font(.system(size: 18, weight: .semibold))
 
             if let file = draft.file {
@@ -37,7 +37,7 @@ struct StackEditor: View {
                         .resizable().scaledToFit().frame(width: 24, height: 24)
                     Text(file.lastPathComponent).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     Spacer()
-                    Button("移除") { draft.file = nil }.buttonStyle(.link)
+                    Button(L("common.remove")) { draft.file = nil }.buttonStyle(.link)
                 }
                 .padding(10)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -48,44 +48,44 @@ struct StackEditor: View {
                     .padding(4)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75))
-                    .accessibilityLabel("待粘贴内容")
+                    .accessibilityLabel(L("editor.content.a11y"))
             } else if let clip = draft.clip {
                 Label(clip.title, systemImage: clip.displayKind.icon).lineLimit(1)
             }
 
             HStack {
-                Button(draft.clip == nil ? "选择图片或文件…" : "更换图片或文件…") { importing = true }
+                Button(draft.clip == nil ? L("editor.pickFile.new") : L("editor.pickFile.change")) { importing = true }
                     .controlSize(.small)
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("来源地址（可选）").font(.system(size: 11.5)).foregroundStyle(Color.quiet)
+                Text(L("editor.sourceUrl")).font(.system(size: 11.5)).foregroundStyle(Color.quiet)
                 TextField("https://...", text: $draft.address).textFieldStyle(.roundedBorder)
             }
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("剩余粘贴次数").font(.system(size: 13, weight: .medium))
-                    Text("每次 ⌘V 消耗一次，用完后自动出栈").font(.system(size: 11)).foregroundStyle(Color.quiet)
+                    Text(L("editor.remainingUses")).font(.system(size: 13, weight: .medium))
+                    Text(L("editor.remainingUses.sub")).font(.system(size: 11)).foregroundStyle(Color.quiet)
                 }
                 Spacer()
-                TextField("次数", value: $draft.pasteCount, format: .number.grouping(.never))
+                TextField(L("editor.countPlaceholder"), value: $draft.pasteCount, format: .number.grouping(.never))
                     .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 52)
-                    .accessibilityLabel("剩余粘贴次数")
-                Stepper("调整次数", value: $draft.pasteCount, in: 1...WorkspaceData.pasteLimit).labelsHidden()
+                    .accessibilityLabel(L("editor.remainingUses"))
+                Stepper(L("editor.adjustCount"), value: $draft.pasteCount, in: 1...WorkspaceData.pasteLimit).labelsHidden()
             }
 
             if failed {
-                Text("无法保存此项，可能已从粘贴栈移出。")
+                Text(L("editor.saveFailed"))
                     .font(.system(size: 12))
                     .foregroundStyle(.red)
             }
 
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") { if save(draft) { dismiss() } else { failed = true } }
+                Button(L("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L("common.save")) { if save(draft) { dismiss() } else { failed = true } }
                     .buttonStyle(.borderedProminent)
                     .tint(accent.buttonFill)
                     .keyboardShortcut(.defaultAction)
@@ -159,7 +159,7 @@ struct ClipPreview: View {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
-                    .accessibilityLabel("图片预览")
+                    .accessibilityLabel(L("editor.imagePreview.a11y"))
             } else {
                 Image(systemName: "photo")
                     .font(.system(size: 14))

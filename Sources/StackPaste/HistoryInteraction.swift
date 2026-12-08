@@ -351,6 +351,6 @@ struct ShortcutBadge: View {
             .padding(.vertical, 2.5)
             .background(accent.wash, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(accent.border, lineWidth: 0.75))
-            .accessibilityLabel("Command 加 \(number)，粘贴")
+            .accessibilityLabel(L("a11y.cmdNumberPaste", number))
     }
 }

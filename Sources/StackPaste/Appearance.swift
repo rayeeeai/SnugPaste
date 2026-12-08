@@ -10,10 +10,10 @@ enum AccentTheme: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .apricot: return "暖杏小羊"
-        case .system: return "跟随系统"
-        case .sage: return "鼠尾草"
-        case .sky: return "晴空蓝"
+        case .apricot: return L("accent.apricot")
+        case .system: return L("accent.system")
+        case .sage: return L("accent.sage")
+        case .sky: return L("accent.sky")
         }
     }
 
@@ -231,7 +231,7 @@ struct ModeSelector: View {
         .padding(2.5)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("粘贴模式")
+        .accessibilityLabel(L("a11y.pasteMode"))
     }
 }
 
@@ -247,8 +247,8 @@ struct PasteUsesLabel: View {
             .padding(.vertical, 2)
             .foregroundStyle(accent.primary)
             .background(accent.wash, in: Capsule())
-            .help("剩余 \(count) 次粘贴")
-            .accessibilityLabel("剩余 \(count) 次粘贴")
+            .help(L("uses.remaining", count))
+            .accessibilityLabel(L("uses.remaining", count))
     }
 }
 
@@ -256,15 +256,15 @@ struct CopyCountBadge: View {
     let count: Int
 
     var body: some View {
-        Text("复制 \(count) 次")
+        Text(L("copies.count", count))
             .monospacedDigit()
             .font(.system(size: 9.5, weight: .medium))
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .foregroundStyle(Color.quiet)
             .background(Color.primary.opacity(0.065), in: Capsule())
-            .help("该内容连续复制 \(count) 次（已自动合并）")
-            .accessibilityLabel("已复制 \(count) 次")
+            .help(L("copies.mergedHelp", count))
+            .accessibilityLabel(L("copies.a11y", count))
     }
 }
 

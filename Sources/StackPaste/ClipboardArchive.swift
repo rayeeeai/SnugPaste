@@ -24,9 +24,9 @@ enum ClipboardArchive {
         case unsupported, inconsistent, unavailable
         var errorDescription: String? {
             switch self {
-            case .unsupported: return "这份 JSON 的格式或版本暂时无法导入。"
-            case .inconsistent: return "备份不完整，或包含重复的记录编号。"
-            case .unavailable: return "本机资料库暂不可用。"
+            case .unsupported: return L("archive.error.unsupported")
+            case .inconsistent: return L("archive.error.inconsistent")
+            case .unavailable: return L("archive.error.unavailable")
             }
         }
     }

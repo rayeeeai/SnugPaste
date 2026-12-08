@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Carbon.HIToolbox
 import Combine
 import CryptoKit
@@ -43,6 +44,12 @@ enum SelfCheck {
         }
         runSuite("16. Multi-Select (Shift/Cmd/Arrows), Delete to Trash, Cmd+Z Undo & Auto-Empty") {
             try testMultiSelectDeleteUndoAndAutoEmpty(board: board)
+        }
+        runSuite("17. Multi-Language Localization (zh-Hans/zh-Hant/en/ja/ko) & SnugPaste Rebrand") {
+            try testLocalization(board: board)
+        }
+        runSuite("18. Paste Target Guard (No Cursor Protection & Editable Target Detection)") {
+            testPasteTargetGuard(board: board)
         }
 
         if !failures.isEmpty {
@@ -1173,7 +1180,8 @@ enum SelfCheck {
 
         model.removeCustomSplitDelimiter("！")
         expectEqual(model.data.customSplitDelimiters, ["。", "？"])
-        expectEqual(SplitRule.custom.pillTitle(customDelimiters: model.data.customSplitDelimiters), "按「。 ？」拆")
+        expectEqual(SplitRule.custom.pillTitle(customDelimiters: model.data.customSplitDelimiters),
+                    L("split.custom.shortFmt", "。 ？"))
     }
 
     // MARK: - Suite 16: Multi-Select, Delete to Trash, Cmd+Z Undo & Timed Auto-Empty
@@ -1307,5 +1315,185 @@ enum SelfCheck {
                "expired .deleted item permanently removed from history & storage")
         expect(neverModel.history.contains { $0.id == oldPop } && (try? timedStorage.payload(oldPop)) != nil,
                "expired .popped item stays safely in main copy history")
+    }
+
+    private static func testLocalization(board: NSPasteboard) throws {
+        let original = AppLocalization.shared.currentLanguage
+        defer { AppLocalization.shared.setLanguage(original) }
+
+        // 1. All 5 .lproj Localizable.strings & InfoPlist.strings exist, have identical keys, zero blanks & zero WoolClip remnants
+        guard let base = AppLocalization.shared.stringsDictionary(for: "zh-Hans") else {
+            expect(false, "zh-Hans.lproj/Localizable.strings must be loadable")
+            return
+        }
+        expect(base.count >= 250, "zh-Hans strings bundle should contain full UI catalog")
+        let baseKeys = Set(base.keys)
+
+        for code in AppLanguage.supportedCodes {
+            guard let dict = AppLocalization.shared.stringsDictionary(for: code),
+                  let info = AppLocalization.shared.stringsDictionary(for: code, table: "InfoPlist") else {
+                expect(false, "\(code).lproj bundles must load cleanly")
+                continue
+            }
+            expectEqual(Set(dict.keys), baseKeys, "\(code) must have identical key set to zh-Hans")
+            expect(dict.values.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
+                   "\(code) must not contain empty values")
+            expect(dict.values.allSatisfy { !$0.localizedCaseInsensitiveContains("woolclip") },
+                   "\(code) must not contain legacy WoolClip brand")
+            expect(info["CFBundleDisplayName"]?.isEmpty == false, "\(code) InfoPlist.strings must define CFBundleDisplayName")
+        }
+
+        // 2. System language resolution across regions
+        expectEqual(AppLanguage.resolvePreferredCode(["zh-Hant-TW"]), "zh-Hant")
+        expectEqual(AppLanguage.resolvePreferredCode(["zh-HK"]), "zh-Hant")
+        expectEqual(AppLanguage.resolvePreferredCode(["zh-Hans-CN"]), "zh-Hans")
+        expectEqual(AppLanguage.resolvePreferredCode(["en-US"]), "en")
+        expectEqual(AppLanguage.resolvePreferredCode(["ja-JP"]), "ja")
+        expectEqual(AppLanguage.resolvePreferredCode(["ko-KR"]), "ko")
+
+        // 3. Live in-app language switching updates UI model labels & DisplayPreferences persistence
+        let model = ClipboardModel(board: board, preview: true, storage: MemoryStorage())
+        model.setLanguage(.en)
+        expectEqual(PasteMode.stack.title, "Paste Stack")
+        expectEqual(WorkspaceSection.trash.title, "Trash")
+        expectEqual(L("app.name"), "SnugPaste")
+
+        model.setLanguage(.zhHant)
+        expectEqual(WorkspaceSection.trash.title, "垃圾桶")
+        expectEqual(L("common.copy"), "拷貝")
+
+        model.setLanguage(.ja)
+        expectEqual(WorkspaceSection.trash.title, "ゴミ箱")
+        expectEqual(L("app.name"), "SnugPaste")
+
+        model.setLanguage(.ko)
+        expectEqual(WorkspaceSection.trash.title, "휴지통")
+        expectEqual(L("app.name"), "SnugPaste")
+
+        // DisplayPreferences JSON round-trip preserves chosen language
+        let encoded = try JSONEncoder().encode(model.displayPreferences)
+        let decoded = try JSONDecoder().decode(DisplayPreferences.self, from: encoded)
+        expectEqual(decoded.language, .ko)
+    }
+
+    private static func testPasteTargetGuard(board: NSPasteboard) {
+        func snap(
+            bundleID: String? = "com.apple.Safari",
+            clipKind: ClipboardKind? = .text,
+            trusted: Bool = true,
+            hasWindow: Bool = true,
+            error: AXError = .success,
+            role: String? = nil,
+            subrole: String? = nil,
+            isEnabled: Bool? = true,
+            isValueSettable: Bool = false,
+            isSelectedTextSettable: Bool = false,
+            hasInsertionPoint: Bool = false,
+            isAXEditable: Bool? = nil,
+            hasEditableAncestor: Bool = false,
+            webAreaURL: String? = nil,
+            justPrimed: Bool = false
+        ) -> PasteTargetSnapshot {
+            PasteTargetSnapshot(
+                bundleID: bundleID, clipKind: clipKind, accessibilityTrusted: trusted,
+                hasFocusedWindow: hasWindow, focusedElementError: error,
+                role: role, subrole: subrole, isEnabled: isEnabled,
+                isValueSettable: isValueSettable, isSelectedTextSettable: isSelectedTextSettable,
+                hasInsertionPoint: hasInsertionPoint, isAXEditable: isAXEditable,
+                hasEditableAncestor: hasEditableAncestor, webAreaURL: webAreaURL,
+                justPrimedManualAX: justPrimed
+            )
+        }
+
+        // 1. No-cursor scenarios MUST return .notEditable so the stack does NOT pop!
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXWebArea")),
+                    .notEditable, "reading webpage with no cursor must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXOutline")),
+                    .notEditable, "Notes sidebar list with no cursor must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.mail", role: "AXTable")),
+                    .notEditable, "Mail message list with no cursor must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.tencent.xinWeChat", role: "AXScrollArea")),
+                    .notEditable, "WeChat chat history without cursor must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", hasWindow: false, error: .noValue)),
+                    .notEditable, "app with no open windows must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .text, role: "AXList")),
+                    .notEditable, "Finder folder view cannot paste text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXTextField", isEnabled: false, isValueSettable: true)),
+                    .notEditable, "disabled text field must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.systempreferences", role: "AXSlider", isValueSettable: true)),
+                    .notEditable, "non-text settable slider must not count as text cursor")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXTextArea", isValueSettable: false, isSelectedTextSettable: false)),
+                    .notEditable, "read-only browser textarea must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", role: "AXButton")),
+                    .notEditable, "toolbar button even in spreadsheet app must not pop")
+
+        // 2. Confirmed editable cursors & legitimate non-text-cursor targets MUST return .editable!
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXTextField", isValueSettable: true)),
+                    .editable, "Safari address bar / input field")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", role: "AXGroup", hasEditableAncestor: true)),
+                    .editable, "Chrome contenteditable block (Notion/Gmail/Docs)")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXTextArea", isSelectedTextSettable: true)),
+                    .editable, "Notes editor body")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Spotlight", hasWindow: false, role: "AXTextField", isValueSettable: true)),
+                    .editable, "Spotlight non-activating floating panel text field")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .file, role: "AXList")),
+                    .editable, "Finder folder accepts file paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .text, role: "AXTextField", isValueSettable: true)),
+                    .editable, "Finder inline rename field accepts text paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.mitchellh.ghostty", role: "AXWindow")),
+                    .editable, "GPU terminal emulator window accepts paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", role: "AXCell")),
+                    .editable, "Excel selected cell accepts paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.figma.Desktop", role: "AXGroup")),
+                    .editable, "Figma canvas accepts paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.iWork.Pages", role: "AXLayoutArea")),
+                    .editable, "Pages AXLayoutArea accepts paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", role: "AXWebArea", webAreaURL: "https://www.figma.com/design/abc")),
+                    .editable, "Browser Figma web canvas accepts paste")
+
+        // 3. Fail-open (.unknown) when Accessibility isn't granted, IPC fails, or Electron AX was just primed
+        expectEqual(PasteTargetInspector.evaluate(snap(trusted: false, error: .apiDisabled)),
+                    .unknown, "untrusted Accessibility fails open")
+        expectEqual(PasteTargetInspector.evaluate(snap(error: .cannotComplete)),
+                    .unknown, "AX IPC timeout/error fails open")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.VSCode", role: "AXWindow", justPrimed: true)),
+                    .unknown, "just-primed Electron app fails open during initial AX tree build")
+
+        // 4. End-to-end ClipboardModel.preparePaste preserves stack, uses, trash & clipboard when target has no cursor!
+        let model = ClipboardModel(board: board, preview: true, storage: MemoryStorage())
+        model.setAutoReturnToClassic(true)
+        copyText("第一项", to: board, model: model)
+        copyText("第二项", to: board, model: model)
+        let topID = model.stack[0].id
+        model.adjustUses(for: topID, delta: 1) // 2 uses remaining on top item
+        expectEqual(model.stack.map(\.title), ["第二项", "第一项"])
+        expectEqual(model.data.uses(for: topID), 2)
+
+        var receivedHUDs: [HUDNotice] = []
+        let sub = model.hudNotices.sink { receivedHUDs.append($0) }
+        defer { sub.cancel() }
+
+        let beforeChangeCount = board.changeCount
+        let blocked = model.preparePaste(source: "Safari", bundle: "com.apple.Safari", targetVerdict: { kind in
+            expectEqual(kind, .text, "targetVerdict receives top clip kind")
+            return .notEditable
+        })
+        expectEqual(blocked, .blocked, "Cmd+V without cursor must be blocked")
+        expectEqual(model.stack.map(\.title), ["第二项", "第一项"], "stack top must NOT be popped when there is no cursor")
+        expectEqual(model.data.uses(for: topID), 2, "remaining uses must NOT decrement when there is no cursor")
+        expect(model.data.trash.isEmpty, "trash must remain empty when paste did not happen")
+        expectEqual(model.data.mode, .stack, "auto-return to classic must NOT fire")
+        expectEqual(board.changeCount, beforeChangeCount, "system pasteboard must NOT be overwritten when blocked")
+
+        // Drain main run loop briefly so async HUD dispatch completes
+        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        expect(receivedHUDs.contains { $0.title == L("hud.noCursorTitle") },
+               "no-cursor HUD notice should be emitted")
+
+        // Now user clicks into an input box (.editable) -> top item pastes & decrements normally!
+        let prepared = model.preparePaste(source: "Safari", bundle: "com.apple.Safari", targetVerdict: { _ in .editable })
+        expectEqual(prepared, .prepared, "Cmd+V with active cursor proceeds normally")
+        expectEqual(board.string(forType: .string), "第二项")
+        expectEqual(model.data.uses(for: topID), 1, "first real paste decrements uses from 2 to 1")
     }
 }

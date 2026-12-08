@@ -29,9 +29,23 @@ struct StatusPopover: View {
     }
 
     private enum Filter: String, CaseIterable, Identifiable {
-        case all = "全部", pinned = "收藏", today = "今天", text = "文本", link = "链接",
-             code = "代码", image = "图片", file = "文件", email = "邮箱", color = "色值"
+        case all, pinned, today, text, link, code, image, file, email, color
         var id: Self { self }
+
+        var title: String {
+            switch self {
+            case .all: return L("filter.all")
+            case .pinned: return L("filter.pinned")
+            case .today: return L("filter.today")
+            case .text: return L("kind.text")
+            case .link: return L("kind.link")
+            case .code: return L("kind.code")
+            case .image: return L("kind.image")
+            case .file: return L("kind.file")
+            case .email: return L("kind.email")
+            case .color: return L("kind.color")
+            }
+        }
 
         var icon: String {
             switch self {
@@ -92,7 +106,7 @@ struct StatusPopover: View {
                             .font(.system(size: 12.5))
                             .foregroundStyle(Color.quiet)
                         if scope == .current && model.data.mode == .stack && search.trimmed.isEmpty && filter == .all {
-                            Text("复制多条内容后，按 ⌘V 将按\(model.data.stackOrder.title)逐项粘贴")
+                            Text(L("popover.stackGuide", model.data.stackOrder.title))
                                 .font(.system(size: 11))
                                 .foregroundStyle(Color.subtle)
                                 .multilineTextAlignment(.center)
@@ -144,6 +158,8 @@ struct StatusPopover: View {
         )
         .foregroundStyle(Color.ink)
         .environment(\.woolAccent, accent)
+        .environment(\.locale, model.displayPreferences.language.locale)
+        .id(model.displayPreferences.language)
         .onChange(of: scope) { _ in interaction.resetSelection() }
         .onChange(of: search) { _ in interaction.resetSelection() }
         .onChange(of: filter) { _ in interaction.resetSelection() }
@@ -161,40 +177,40 @@ struct StatusPopover: View {
                 Button { open(.stack) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "macwindow").font(.system(size: 12, weight: .medium))
-                        Text("主页").font(.system(size: 11.5, weight: .medium))
+                        Text(L("popover.home")).font(.system(size: 11.5, weight: .medium))
                     }
                     .foregroundStyle(Color.quiet)
                     .padding(.horizontal, 4)
                 }
                 .buttonStyle(ClipboardActionStyle())
-                .help("打开主窗口")
+                .help(L("popover.openMainHelp"))
 
                 Menu {
-                    Button("打开偏好设置…") { open(.settings) }
+                    Button(L("popover.openSettings")) { open(.settings) }
                     Divider()
                     if model.data.mode == .stack {
-                        Picker("出栈顺序", selection: Binding(get: { model.data.stackOrder }, set: model.setStackOrder)) {
+                        Picker(L("prefs.order.title"), selection: Binding(get: { model.data.stackOrder }, set: model.setStackOrder)) {
                             ForEach(StackOrder.allCases) { order in Text(order.shortTitle).tag(order) }
                         }
-                        Picker("连续重复复制时", selection: Binding(get: { model.data.stackDuplicatePolicy }, set: model.setStackDuplicatePolicy)) {
+                        Picker(L("prefs.dupPolicy.title"), selection: Binding(get: { model.data.stackDuplicatePolicy }, set: model.setStackDuplicatePolicy)) {
                             ForEach(StackDuplicatePolicy.allCases) { policy in Text(policy.title).tag(policy) }
                         }
-                        Picker("栈模式粘贴格式", selection: Binding(get: { model.data.pasteTextStyle }, set: model.setPasteTextStyle)) {
+                        Picker(L("prefs.pasteStyle.title"), selection: Binding(get: { model.data.pasteTextStyle }, set: model.setPasteTextStyle)) {
                             ForEach(PasteTextStyle.allCases) { style in Text(style.title).tag(style) }
                         }
-                        Picker("自动拆分规则", selection: Binding(get: { model.data.splitRule }, set: model.setSplitRule)) {
+                        Picker(L("prefs.splitRule.title"), selection: Binding(get: { model.data.splitRule }, set: model.setSplitRule)) {
                             ForEach(SplitRule.allCases) { rule in Text(rule.title).tag(rule) }
                         }
-                        Toggle("贴完自动切回传统模式", isOn: Binding(get: { model.data.autoReturnToClassicWhenEmpty }, set: model.setAutoReturnToClassic))
+                        Toggle(L("prefs.autoReturn.title"), isOn: Binding(get: { model.data.autoReturnToClassicWhenEmpty }, set: model.setAutoReturnToClassic))
                         Divider()
                     }
-                    Button(model.data.desktopPet ? "隐藏桌面小羊" : "显示桌面小羊") { model.setDesktopPet(!model.data.desktopPet) }
-                    Button("检查快捷键权限…", action: requestAccess)
+                    Button(model.data.desktopPet ? L("menu.pet.hide") : L("menu.pet.show")) { model.setDesktopPet(!model.data.desktopPet) }
+                    Button(L("popover.checkShortcuts"), action: requestAccess)
                     Divider()
-                    Button("导入 JSON…") { transfer(.importFile) }
-                    Button("导出备份…") { transfer(.exportFile) }
+                    Button(L("prefs.backup.import")) { transfer(.importFile) }
+                    Button(L("prefs.backup.export")) { transfer(.exportFile) }
                     Divider()
-                    Button("退出贴贴", action: quit)
+                    Button(L("menu.quit"), action: quit)
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .font(.system(size: 15))
@@ -203,7 +219,7 @@ struct StatusPopover: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("更多操作")
+                .accessibilityLabel(L("common.moreActions"))
             }
 
             // Search + Filter + Quick Add
@@ -212,7 +228,7 @@ struct StatusPopover: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Color.quiet)
-                    TextField(scope == .compositions ? "搜索组合名称" : "搜索内容、标题、来源或网址", text: $search)
+                    TextField(scope == .compositions ? L("popover.searchCombos") : L("popover.searchAll"), text: $search)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                         .focused($searchFocused)
@@ -223,7 +239,7 @@ struct StatusPopover: View {
                                 .foregroundStyle(Color.quiet)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("清除搜索")
+                        .accessibilityLabel(L("common.clearSearch"))
                     }
                 }
                 .padding(.horizontal, 8)
@@ -234,7 +250,7 @@ struct StatusPopover: View {
                     Menu {
                         ForEach(Filter.allCases) { item in
                             Button { filter = item } label: {
-                                Label(item == .all ? "全部类型" : item.rawValue,
+                                Label(item == .all ? L("filter.allTypes") : item.title,
                                       systemImage: filter == item ? "checkmark" : item.icon)
                             }
                         }
@@ -242,7 +258,7 @@ struct StatusPopover: View {
                         HStack(spacing: 3) {
                             Image(systemName: filter.icon).font(.system(size: 11, weight: .medium))
                             if filter != .all {
-                                Text(filter.rawValue).font(.system(size: 10.5, weight: .medium))
+                                Text(filter.title).font(.system(size: 10.5, weight: .medium))
                             }
                         }
                         .foregroundStyle(filter == .all ? Color.quiet : accent.primary)
@@ -254,7 +270,7 @@ struct StatusPopover: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("按类型筛选")
+                    .help(L("popover.filterByType"))
                 }
 
                 Button { edit(nil) } label: {
@@ -265,17 +281,17 @@ struct StatusPopover: View {
                         .background(accent.wash, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("新增待粘贴项")
-                .accessibilityLabel("新增待粘贴项")
+                .help(L("editor.title.new"))
+                .accessibilityLabel(L("editor.title.new"))
             }
 
             // Clean Apple Segmented Scope Control
             HStack(spacing: 2) {
                 scopePill(.current, title: model.data.mode == .stack
-                          ? "待粘贴" + (model.data.stack.isEmpty ? "" : " (\(model.data.stack.count))")
-                          : "当前剪贴板")
-                scopePill(.history, title: "复制历史")
-                scopePill(.compositions, title: "快捷组合")
+                          ? L("popover.scope.queued") + (model.data.stack.isEmpty ? "" : " (\(model.data.stack.count))")
+                          : L("popover.scope.currentClip"))
+                scopePill(.history, title: L("popover.scope.history"))
+                scopePill(.compositions, title: L("popover.scope.combos"))
             }
             .padding(2.5)
             .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -321,17 +337,17 @@ struct StatusPopover: View {
                 .background(accent.wash, in: Capsule())
             }
             .buttonStyle(.plain)
-            .help("点击切换出栈顺序（后进先出 / 先进先出）")
+            .help(L("popover.orderHelp"))
 
             Menu {
                 Button { model.setSplitRule(.off) } label: {
-                    Label("不自动拆分", systemImage: model.data.splitRule == .off ? "checkmark" : "rectangle")
+                    Label(L("split.off"), systemImage: model.data.splitRule == .off ? "checkmark" : "rectangle")
                 }
                 Divider()
                 ForEach(SplitRule.activeCases) { rule in
                     let summary = SplitRule.summaryDelimiters(model.data.customSplitDelimiters)
                     let label = rule == .custom && !summary.isEmpty
-                        ? "\(rule.title)（\(summary)）"
+                        ? "\(rule.title) (\(summary))"
                         : rule.title
                     Button { model.setSplitRule(rule) } label: {
                         Label(label, systemImage: model.data.splitRule == rule ? "checkmark" : rule.icon)
@@ -342,7 +358,7 @@ struct StatusPopover: View {
                     model.setSplitRule(.custom)
                     open(.settings)
                 } label: {
-                    Label("自定义拆分符号组…", systemImage: "slider.horizontal.3")
+                    Label(L("popover.splitCustomMenu"), systemImage: "slider.horizontal.3")
                 }
             } label: {
                 HStack(spacing: 3) {
@@ -364,11 +380,11 @@ struct StatusPopover: View {
             Spacer()
 
             if !model.data.stack.isEmpty {
-                Button("清空") { model.clearStack() }
+                Button(L("common.clear")) { model.clearStack() }
                     .buttonStyle(.plain)
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Color.quiet)
-                    .help("清空粘贴栈（复制历史仍会保留）")
+                    .help(L("popover.clearStackHelp"))
             }
         }
         .padding(.horizontal, 12)
@@ -386,7 +402,7 @@ struct StatusPopover: View {
                 .foregroundStyle(Color.ink)
             Spacer(minLength: 2)
             if model.needsAccessibility && !model.data.stack.isEmpty {
-                Button("手动取出") { if model.stageTopForStandardPaste() { close() } }
+                Button(L("popover.stageManual")) { if model.stageTopForStandardPaste() { close() } }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
                     .foregroundStyle(accent.primary)
@@ -401,10 +417,10 @@ struct StatusPopover: View {
     }
 
     private var permissionText: String {
-        if !model.vaultAvailable { return "资料库暂不可用 · 检查" }
-        if model.clipboardDenied { return "剪贴板访问已关闭 · 检查" }
-        if model.keyboardStatus.secureInput { return "安全输入正在阻止快捷键 · 检查" }
-        return "⌘V 未接管 · 检查权限"
+        if !model.vaultAvailable { return L("popover.warn.vault") }
+        if model.clipboardDenied { return L("popover.warn.clip") }
+        if model.keyboardStatus.secureInput { return L("popover.warn.secure") }
+        return L("popover.warn.tap")
     }
 
     // MARK: - Quick Compositions Tab
@@ -418,10 +434,10 @@ struct StatusPopover: View {
                     Image(systemName: "rectangle.stack")
                         .font(.system(size: 22))
                         .foregroundStyle(Color.quiet)
-                    Text(model.data.compositions.isEmpty ? "还没有粘贴组合" : "没有匹配的组合")
+                    Text(model.data.compositions.isEmpty ? L("popover.combos.empty") : L("popover.combos.noMatch"))
                         .font(.system(size: 12.5))
                         .foregroundStyle(Color.quiet)
-                    Button("前往主页新建组合") { open(.compositions) }
+                    Button(L("popover.combos.create")) { open(.compositions) }
                         .controlSize(.small)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -441,13 +457,13 @@ struct StatusPopover: View {
                                     Text(composition.name)
                                         .font(.system(size: 12.5, weight: .semibold))
                                         .lineLimit(1)
-                                    Text(parts.isEmpty ? "暂无组件" : parts.map(\.name).joined(separator: " → "))
+                                    Text(parts.isEmpty ? L("popover.combos.noParts") : parts.map(\.name).joined(separator: " → "))
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(Color.quiet)
                                         .lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
-                                Button("一键入栈") {
+                                Button(L("popover.combos.queueBtn")) {
                                     model.copyComposition(composition)
                                     close()
                                 }
@@ -480,7 +496,7 @@ struct StatusPopover: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(accent.primary)
-            Text("已选 \(ids.count) 项")
+            Text(L("popover.selectedCount", ids.count))
                 .font(.system(size: 11, weight: .semibold))
                 .monospacedDigit()
             Spacer()
@@ -492,7 +508,7 @@ struct StatusPopover: View {
                 }
                 interaction.resetSelection()
             } label: {
-                Text("删除 (⌫)")
+                Text(L("popover.deleteKey"))
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(Color(nsColor: .systemRed))
                     .padding(.horizontal, 7)
@@ -500,7 +516,7 @@ struct StatusPopover: View {
                     .background(Color(nsColor: .systemRed).opacity(0.1), in: Capsule())
             }
             .buttonStyle(.plain)
-            Button("取消") { interaction.resetSelection() }
+            Button(L("common.cancel")) { interaction.resetSelection() }
                 .buttonStyle(.plain)
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color.quiet)
@@ -527,9 +543,9 @@ struct StatusPopover: View {
     }
 
     private var emptyMessage: String {
-        if !search.trimmed.isEmpty || filter != .all { return "没有匹配的剪贴内容" }
-        if scope == .history { return "还没有复制记录" }
-        return model.data.mode == .stack ? "粘贴栈为空" : "当前系统剪贴板为空"
+        if !search.trimmed.isEmpty || filter != .all { return L("popover.empty.noMatch") }
+        if scope == .history { return L("popover.empty.noHistory") }
+        return model.data.mode == .stack ? L("popover.empty.stackEmpty") : L("popover.empty.classicEmpty")
     }
 
     private func row(_ clip: Clip, top: Bool, orderNumber: Int?) -> some View {
@@ -577,7 +593,7 @@ struct StatusPopover: View {
                             Text(clip.source).lineLimit(1)
                         }
                         if let mode = clip.copiedInMode, scope == .history {
-                            Text("· \(mode == .stack ? "栈" : "传统")")
+                            Text("· \(mode == .stack ? L("mode.stack.short") : L("mode.classic.short"))")
                         }
                     }
                     .font(.system(size: 10))
@@ -600,12 +616,12 @@ struct StatusPopover: View {
             // Right trailing metadata / hover quick actions
             if highlighted || selected {
                 HStack(spacing: 2) {
-                    miniAction("eye", title: clip.displayKind == .link ? "预览网页（空格）" : "快速预览（空格）") {
+                    miniAction("eye", title: clip.displayKind == .link ? L("action.previewWeb") : L("action.quickLook")) {
                         searchFocused = false
                         interaction.select(clip)
                         interaction.preview = interaction.preview?.id == clip.id ? nil : clip
                     }
-                    miniAction("arrow.down.to.line", title: "粘贴到原光标（⏎）") {
+                    miniAction("arrow.down.to.line", title: L("action.pasteToCursorKey")) {
                         paste(clip)
                     }
                 }
@@ -622,7 +638,7 @@ struct StatusPopover: View {
                     if pending && model.data.uses(for: clip.id) > 1 {
                         PasteUsesLabel(count: model.data.uses(for: clip.id))
                     } else if top {
-                        Text("下一项")
+                        Text(L("popover.nextBadge"))
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(accent.primary)
                     } else if clip.totalCopies > 1 && (scope == .history || model.data.mode == .classic) {
@@ -637,27 +653,27 @@ struct StatusPopover: View {
             }
 
             Menu {
-                Button(clip.displayKind == .link ? "预览网页（空格）" : "快速预览（空格）") {
+                Button(clip.displayKind == .link ? L("action.previewWeb") : L("action.quickLook")) {
                     searchFocused = false
                     interaction.select(clip)
                     interaction.preview = clip
                 }
-                Button("粘贴到原光标") { paste(clip) }
+                Button(L("action.pasteToCursor")) { paste(clip) }
                 Divider()
-                Button("复制") { model.copyClip(clip) }
+                Button(L("common.copy")) { model.copyClip(clip) }
                 if [.text, .code, .other].contains(clip.displayKind) {
-                    Button("复制纯文本") { model.copyPlainText(clip) }
-                    Button("合并换行并复制（去 PDF 断行）") { model.copyMergedLines(clip) }
+                    Button(L("action.copyPlainText")) { model.copyPlainText(clip) }
+                    Button(L("action.mergeLines")) { model.copyMergedLines(clip) }
                 }
-                if !pending { Button("放到栈顶") { model.queueClip(clip) } }
+                if !pending { Button(L("ql.btn.queueTop")) { model.queueClip(clip) } }
                 let splitOptions = model.availableSplitRules(for: clip)
                 if !splitOptions.isEmpty {
-                    Menu("拆分入粘贴栈") {
+                    Menu(L("action.splitIntoStack")) {
                         ForEach(splitOptions, id: \.rule) { option in
                             let summary = SplitRule.summaryDelimiters(model.data.customSplitDelimiters)
                             let title = option.rule == .custom && !summary.isEmpty
-                                ? "按「\(summary)」拆分（\(option.count) 项）"
-                                : "\(option.rule.title)（\(option.count) 项）"
+                                ? L("action.splitCustomOption", summary, option.count)
+                                : L("action.splitRuleOption", option.rule.title, option.count)
                             Button { model.splitClipIntoStack(clip, rule: option.rule) } label: {
                                 Label(title, systemImage: option.rule.icon)
                             }
@@ -665,26 +681,26 @@ struct StatusPopover: View {
                     }
                 }
                 if top {
-                    Button("取出到系统剪贴板") { if model.stageTopForStandardPaste() { close() } }
+                    Button(L("action.stageToClipboard")) { if model.stageTopForStandardPaste() { close() } }
                 }
                 Divider()
-                Button(clip.isPinned ? "取消收藏" : "收藏记录") { model.togglePin(clip.id) }
-                Button("存为常用组件…") { createSnippet(clip) }
+                Button(clip.isPinned ? L("action.unpin") : L("action.pin")) { model.togglePin(clip.id) }
+                Button(L("action.saveAsSnippet")) { createSnippet(clip) }
                 if pending {
-                    Button("粘贴次数 +1") { model.adjustUses(for: clip.id, delta: 1) }
+                    Button(L("action.usesPlus")) { model.adjustUses(for: clip.id, delta: 1) }
                     if model.data.uses(for: clip.id) > 1 {
-                        Button("粘贴次数 -1") { model.adjustUses(for: clip.id, delta: -1) }
+                        Button(L("action.usesMinus")) { model.adjustUses(for: clip.id, delta: -1) }
                     }
-                    Button("编辑内容与次数…") { edit(clip) }
-                    Button("移出粘贴栈") { model.removeFromStack(clip.id) }
+                    Button(L("action.editItem")) { edit(clip) }
+                    Button(L("action.removeFromStack")) { model.removeFromStack(clip.id) }
                 }
                 if let address = model.displayAddress(for: clip) {
                     Divider()
-                    Button(address.isFileURL ? "在 Finder 中显示" : "在浏览器中打开") { model.openAddress(address) }
+                    Button(address.isFileURL ? L("ql.revealInFinder") : L("ql.openInBrowser")) { model.openAddress(address) }
                 }
                 if activeDeleteScope != .none {
                     Divider()
-                    Button(activeDeleteScope == .stack ? "移出到回收站" : "移入回收站", role: .destructive) {
+                    Button(activeDeleteScope == .stack ? L("action.moveOutToTrash") : L("action.moveToTrash"), role: .destructive) {
                         _ = model.softDeleteClips([clip.id], fromStackOnly: activeDeleteScope == .stack)
                     }
                 }
@@ -697,7 +713,7 @@ struct StatusPopover: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("更多操作")
+            .accessibilityLabel(L("common.moreActions"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6.5)
@@ -749,17 +765,17 @@ struct StatusPopover: View {
                 .foregroundStyle(model.trashIsFull ? .orange : Color.quiet)
             }
             .buttonStyle(.borderless)
-            .help("回收站（\(model.data.trash.count) 项）")
+            .help(L("popover.trashHelp", model.data.trash.count))
 
-            Button("撤销") { _ = model.undoLastAction() }
+            Button(L("common.undo")) { _ = model.undoLastAction() }
                 .buttonStyle(.borderless)
                 .disabled(!model.canUndo)
                 .foregroundStyle(!model.canUndo ? Color.subtle : Color.quiet)
-                .help("撤销上次删除或出栈（⌘Z / ⌃⌥Z）")
+                .help(L("popover.undoHelp"))
 
             Spacer(minLength: 4)
 
-            Text(model.message ?? (scope == .compositions ? "\(count) 个组合" : "⇧ 多选 · ⌫ 删除 · ⌘Z 撤销"))
+            Text(model.message ?? (scope == .compositions ? L("popover.footer.combos", count) : L("popover.footer.keys")))
                 .lineLimit(1)
                 .foregroundStyle(model.message != nil ? accent.primary : Color.quiet)
         }

@@ -14,6 +14,420 @@ enum GlobalShortcutAction: Equatable {
     case togglePopover, toggleMode, undoPop
 }
 
+enum PasteTargetVerdict: Equatable {
+    case editable
+    case notEditable
+    case unknown
+}
+
+struct PasteTargetSnapshot: Equatable {
+    var bundleID: String?
+    var clipKind: ClipboardKind?
+    var accessibilityTrusted: Bool
+    var hasFocusedWindow: Bool
+    var focusedElementError: AXError
+    var role: String?
+    var subrole: String?
+    var isEnabled: Bool?
+    var isValueSettable: Bool
+    var isSelectedTextSettable: Bool
+    var hasInsertionPoint: Bool
+    var isAXEditable: Bool?
+    var hasEditableAncestor: Bool
+    var webAreaURL: String?
+    var justPrimedManualAX: Bool
+}
+
+enum PasteTargetInspector {
+    private static let ipcTimeout: Float = 0.05
+    private static let manualAXAttribute = "AXManualAccessibility" as CFString
+    private static let editableAttribute = "AXEditable" as CFString
+    private static let editableAncestorAttribute = "AXEditableAncestor" as CFString
+    private static let insertionPointAttribute = "AXInsertionPointLineNumber" as CFString
+
+    private static let directTextRoles: Set<String> = [
+        kAXTextFieldRole as String,
+        "AXSearchField",
+        kAXComboBoxRole as String
+    ]
+
+    private static let nonTextValueControls: Set<String> = [
+        kAXCheckBoxRole as String,
+        kAXRadioButtonRole as String,
+        kAXSliderRole as String,
+        kAXIncrementorRole as String,
+        kAXScrollBarRole as String,
+        kAXSplitterRole as String,
+        kAXPopUpButtonRole as String,
+        kAXMenuButtonRole as String,
+        kAXColorWellRole as String,
+        kAXDisclosureTriangleRole as String,
+        "AXSwitch",
+        kAXValueIndicatorRole as String,
+        kAXBusyIndicatorRole as String,
+        kAXProgressIndicatorRole as String,
+        kAXRelevanceIndicatorRole as String,
+        kAXLevelIndicatorRole as String,
+        "AXRatingIndicator"
+    ]
+
+    private static let chromeControlRoles: Set<String> = [
+        kAXButtonRole as String,
+        kAXCheckBoxRole as String,
+        kAXRadioButtonRole as String,
+        kAXPopUpButtonRole as String,
+        kAXMenuButtonRole as String,
+        kAXMenuRole as String,
+        kAXMenuItemRole as String,
+        kAXMenuBarRole as String,
+        kAXMenuBarItemRole as String,
+        kAXToolbarRole as String,
+        "AXTab",
+        kAXTabGroupRole as String,
+        kAXSliderRole as String,
+        kAXIncrementorRole as String,
+        kAXDisclosureTriangleRole as String,
+        kAXScrollBarRole as String,
+        "AXLink",
+        kAXHelpTagRole as String
+    ]
+
+    private static let browserBundleIDs: Set<String> = [
+        "com.apple.Safari",
+        "com.apple.SafariTechnologyPreview",
+        "com.google.Chrome",
+        "com.google.Chrome.canary",
+        "com.google.Chrome.beta",
+        "com.microsoft.edgemac",
+        "com.brave.Browser",
+        "company.thebrowser.Browser",
+        "org.mozilla.firefox",
+        "com.vivaldi.Vivaldi",
+        "com.operasoftware.Opera",
+        "com.kagi.kagimacOS",
+        "app.zen-browser.zen"
+    ]
+
+    private static let terminalBundleIDs: Set<String> = [
+        "com.apple.Terminal",
+        "com.googlecode.iterm2",
+        "dev.warp.Warp-Stable",
+        "dev.warp.Warp",
+        "com.mitchellh.ghostty",
+        "org.alacritty",
+        "io.alacritty",
+        "net.kovidgoyal.kitty",
+        "com.github.wez.wezterm",
+        "co.zeit.hyper",
+        "org.tabby",
+        "com.raphaelamorim.rio",
+        "com.panic.Prompt3",
+        "com.termius-dmg.mac"
+    ]
+
+    private static let spreadsheetBundleIDs: Set<String> = [
+        "com.microsoft.Excel",
+        "com.apple.iWork.Numbers",
+        "org.libreoffice.script"
+    ]
+
+    private static let canvasExactBundleIDs: Set<String> = [
+        "com.apple.iWork.Keynote",
+        "com.apple.iWork.Pages",
+        "com.apple.freeform",
+        "com.apple.FinalCut",
+        "com.microsoft.Powerpoint",
+        "com.figma.Desktop",
+        "com.bohemiancoding.sketch3",
+        "com.adobe.Photoshop",
+        "com.adobe.illustrator",
+        "com.adobe.InDesign",
+        "com.adobe.AfterEffects",
+        "com.adobe.PremierePro",
+        "com.canva.CanvaDesktop",
+        "com.blackmagic-design.DaVinciResolve",
+        "org.blenderfoundation.blender"
+    ]
+
+    private static let canvasBundlePrefixes: [String] = [
+        "com.seriflabs.affinity",
+        "com.pixelmatorteam.pixelmator",
+        "com.mindnode.",
+        "org.xmind.",
+        "net.xmind.",
+        "com.omnigroup.OmniGraffle"
+    ]
+
+    private static let remoteOrVMBundlePrefixes: [String] = [
+        "com.apple.ScreenSharing",
+        "com.microsoft.rdc.",
+        "com.parallels.desktop.",
+        "com.vmware.fusion",
+        "com.utmapp.UTM",
+        "com.realvnc.",
+        "com.teamviewer.",
+        "com.rustdesk.",
+        "com.todesk.",
+        "com.oray.sunlogin.",
+        "com.anydesk.",
+        "com.moonlight-stream.",
+        "com.parsec."
+    ]
+
+    private static let webCanvasHostFragments: [String] = [
+        "figma.com",
+        "canva.com",
+        "miro.com",
+        "excalidraw.com",
+        "tldraw.com",
+        "whimsical.com",
+        "lucid.app",
+        "photopea.com",
+        "airtable.com",
+        "kdocs.cn",
+        "office.com",
+        "docs.google.com/spreadsheets",
+        "docs.google.com/presentation",
+        "feishu.cn/sheets",
+        "larksuite.com/sheets"
+    ]
+
+    static func primeManualAccessibility(pid: pid_t) {
+        guard AXIsProcessTrusted() else { return }
+        let appElement = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElement, ipcTimeout)
+        _ = AXUIElementSetAttributeValue(appElement, manualAXAttribute, kCFBooleanTrue)
+    }
+
+    static func captureSnapshot(for app: NSRunningApplication, clipKind: ClipboardKind?,
+                                justPrimedManualAX: Bool) -> PasteTargetSnapshot {
+        let trusted = AXIsProcessTrusted()
+        guard trusted else {
+            return PasteTargetSnapshot(
+                bundleID: app.bundleIdentifier, clipKind: clipKind, accessibilityTrusted: false,
+                hasFocusedWindow: false, focusedElementError: .apiDisabled,
+                role: nil, subrole: nil, isEnabled: nil, isValueSettable: false,
+                isSelectedTextSettable: false, hasInsertionPoint: false,
+                isAXEditable: nil, hasEditableAncestor: false, webAreaURL: nil,
+                justPrimedManualAX: justPrimedManualAX
+            )
+        }
+
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, ipcTimeout)
+
+        var focusedRef: CFTypeRef?
+        var focusedError = AXUIElementCopyAttributeValue(systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        var targetPID = app.processIdentifier
+        var targetBundleID = app.bundleIdentifier
+
+        if focusedError == .success, let ref = focusedRef, CFGetTypeID(ref) == AXUIElementGetTypeID() {
+            let element = ref as! AXUIElement
+            var ownerPID: pid_t = 0
+            if AXUIElementGetPid(element, &ownerPID) == .success, ownerPID > 0 {
+                if ownerPID == ownPID {
+                    focusedRef = nil
+                    focusedError = .noValue
+                } else if ownerPID != app.processIdentifier {
+                    targetPID = ownerPID
+                    targetBundleID = NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier ?? targetBundleID
+                }
+            }
+        } else if focusedError == .success {
+            focusedRef = nil
+            focusedError = .noValue
+        }
+
+        let appElement = AXUIElementCreateApplication(targetPID)
+        AXUIElementSetMessagingTimeout(appElement, ipcTimeout)
+
+        if focusedRef == nil {
+            focusedError = AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &focusedRef)
+        }
+
+        let hasFocusedWindow = hasWindow(appElement)
+
+        guard focusedError == .success, let ref = focusedRef, CFGetTypeID(ref) == AXUIElementGetTypeID() else {
+            return PasteTargetSnapshot(
+                bundleID: targetBundleID, clipKind: clipKind, accessibilityTrusted: true,
+                hasFocusedWindow: hasFocusedWindow, focusedElementError: focusedError,
+                role: nil, subrole: nil, isEnabled: nil, isValueSettable: false,
+                isSelectedTextSettable: false, hasInsertionPoint: false,
+                isAXEditable: nil, hasEditableAncestor: false, webAreaURL: nil,
+                justPrimedManualAX: justPrimedManualAX
+            )
+        }
+
+        let focused = ref as! AXUIElement
+        AXUIElementSetMessagingTimeout(focused, ipcTimeout)
+
+        let role = axString(focused, kAXRoleAttribute as CFString)
+        let subrole = axString(focused, kAXSubroleAttribute as CFString)
+        let isEnabled = axBool(focused, kAXEnabledAttribute as CFString)
+        let isValueSettable = axIsSettable(focused, kAXValueAttribute as CFString)
+        let isSelectedTextSettable = axIsSettable(focused, kAXSelectedTextAttribute as CFString)
+        let hasInsertionPoint = axHasValue(focused, insertionPointAttribute)
+        let isAXEditable = axBool(focused, editableAttribute)
+        var hasEditableAncestor = axHasValue(focused, editableAncestorAttribute)
+        var webAreaURL = role == "AXWebArea" ? axURLString(focused) : nil
+
+        if !hasEditableAncestor || webAreaURL == nil {
+            var cursor = focused
+            for _ in 0..<3 {
+                var parentRef: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(cursor, kAXParentAttribute as CFString, &parentRef) == .success,
+                      let parentRef, CFGetTypeID(parentRef) == AXUIElementGetTypeID() else { break }
+                let parent = parentRef as! AXUIElement
+                AXUIElementSetMessagingTimeout(parent, ipcTimeout)
+                if !hasEditableAncestor {
+                    if axBool(parent, editableAttribute) == true
+                        || axIsSettable(parent, kAXSelectedTextAttribute as CFString)
+                        || axHasValue(parent, editableAncestorAttribute) {
+                        hasEditableAncestor = true
+                    }
+                }
+                if webAreaURL == nil, axString(parent, kAXRoleAttribute as CFString) == "AXWebArea" {
+                    webAreaURL = axURLString(parent)
+                }
+                if hasEditableAncestor && webAreaURL != nil { break }
+                cursor = parent
+            }
+        }
+
+        return PasteTargetSnapshot(
+            bundleID: targetBundleID, clipKind: clipKind, accessibilityTrusted: true,
+            hasFocusedWindow: hasFocusedWindow, focusedElementError: .success,
+            role: role, subrole: subrole, isEnabled: isEnabled,
+            isValueSettable: isValueSettable, isSelectedTextSettable: isSelectedTextSettable,
+            hasInsertionPoint: hasInsertionPoint, isAXEditable: isAXEditable,
+            hasEditableAncestor: hasEditableAncestor, webAreaURL: webAreaURL,
+            justPrimedManualAX: justPrimedManualAX
+        )
+    }
+
+    static func evaluate(_ snapshot: PasteTargetSnapshot) -> PasteTargetVerdict {
+        guard snapshot.accessibilityTrusted else { return .unknown }
+
+        switch snapshot.focusedElementError {
+        case .success, .noValue:
+            break
+        default:
+            // IPC failure, timeout, unsupported AX server, or disabled API: fail open so we never break custom apps.
+            return .unknown
+        }
+
+        if snapshot.isEnabled == false {
+            return .notEditable
+        }
+
+        if isConfirmedTextEditable(snapshot) {
+            return .editable
+        }
+
+        if snapshot.bundleID == "com.apple.finder" {
+            return snapshot.clipKind == .file ? .editable : .notEditable
+        }
+
+        guard snapshot.hasFocusedWindow else {
+            return .notEditable
+        }
+
+        if let role = snapshot.role, chromeControlRoles.contains(role) {
+            return .notEditable
+        }
+
+        if let bundle = snapshot.bundleID {
+            if terminalBundleIDs.contains(bundle) { return .editable }
+            if spreadsheetBundleIDs.contains(bundle) { return .editable }
+            if canvasExactBundleIDs.contains(bundle)
+                || canvasBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return .editable
+            }
+            if remoteOrVMBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return .editable
+            }
+        }
+
+        if let url = snapshot.webAreaURL?.lowercased(),
+           webCanvasHostFragments.contains(where: { url.contains($0) }) {
+            return .editable
+        }
+
+        if snapshot.justPrimedManualAX,
+           snapshot.role == nil || snapshot.role == (kAXWindowRole as String) || snapshot.role == (kAXApplicationRole as String) {
+            return .unknown
+        }
+
+        return .notEditable
+    }
+
+    private static func isConfirmedTextEditable(_ snapshot: PasteTargetSnapshot) -> Bool {
+        if snapshot.isEnabled == false || snapshot.isAXEditable == false { return false }
+        if snapshot.isSelectedTextSettable { return true }
+        if snapshot.isAXEditable == true || snapshot.hasEditableAncestor { return true }
+        if snapshot.isValueSettable, let role = snapshot.role, !nonTextValueControls.contains(role) {
+            return true
+        }
+        guard let role = snapshot.role else { return false }
+        if directTextRoles.contains(role) { return true }
+        if role == (kAXLayoutAreaRole as String) { return true }
+        if role == (kAXTextAreaRole as String) {
+            if snapshot.hasInsertionPoint { return true }
+            if let bundle = snapshot.bundleID, browserBundleIDs.contains(bundle) {
+                return false
+            }
+            return true
+        }
+        return false
+    }
+
+    private static func hasWindow(_ appElement: AXUIElement) -> Bool {
+        var windowRef: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
+           windowRef != nil {
+            return true
+        }
+        windowRef = nil
+        if AXUIElementCopyAttributeValue(appElement, kAXMainWindowAttribute as CFString, &windowRef) == .success,
+           windowRef != nil {
+            return true
+        }
+        return false
+    }
+
+    private static func axString(_ element: AXUIElement, _ attribute: CFString) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
+        return value as? String
+    }
+
+    private static func axBool(_ element: AXUIElement, _ attribute: CFString) -> Bool? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute, &value) == .success else { return nil }
+        return value as? Bool
+    }
+
+    private static func axHasValue(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, attribute, &value) == .success && value != nil
+    }
+
+    private static func axIsSettable(_ element: AXUIElement, _ attribute: CFString) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(element, attribute, &settable) == .success && settable.boolValue
+    }
+
+    private static func axURLString(_ element: AXUIElement) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &value) == .success,
+              let value else { return nil }
+        if let url = value as? URL { return url.absoluteString }
+        if let str = value as? String { return str }
+        return nil
+    }
+}
+
 @MainActor
 final class PasteKeyboard {
     private static let postedPaste: Int64 = 0x574F4F4C
@@ -21,6 +435,8 @@ final class PasteKeyboard {
     var onGlobalShortcut: ((GlobalShortcutAction) -> Void)?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
+    private var activationObserver: NSObjectProtocol?
+    private var primedManualAX: [pid_t: TimeInterval] = [:]
     private var consumedKey: CGKeyCode?
     private var sawPaste = false
 
@@ -34,9 +450,47 @@ final class PasteKeyboard {
             if tap == nil { installTap() }
             if let tap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
         } else { stop() }
+        if trusted {
+            installActivationObserverIfNeeded()
+            if let front = NSWorkspace.shared.frontmostApplication,
+               front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                primeManualAXIfNeeded(pid: front.processIdentifier)
+            }
+        }
         model.setKeyboardStatus(KeyboardStatus(accessibility: trusted, listening: listening,
             tap: tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false,
             secureInput: IsSecureEventInputEnabled(), sawPaste: sawPaste))
+    }
+
+    private func installActivationObserverIfNeeded() {
+        guard activationObserver == nil else { return }
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let pid = app?.processIdentifier ?? 0
+            guard pid > 0, pid != ProcessInfo.processInfo.processIdentifier else { return }
+            MainActor.assumeIsolated { _ = self?.primeManualAXIfNeeded(pid: pid) }
+        }
+    }
+
+    @discardableResult
+    private func primeManualAXIfNeeded(pid: pid_t) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let primedAt = primedManualAX[pid] {
+            return (now - primedAt) < 0.25
+        }
+        if primedManualAX.count > 64 { primedManualAX.removeAll() }
+        primedManualAX[pid] = now
+        PasteTargetInspector.primeManualAccessibility(pid: pid)
+        return true
+    }
+
+    private func inspectPasteTarget(app: NSRunningApplication, clipKind: ClipboardKind?) -> PasteTargetVerdict {
+        let justPrimed = AXIsProcessTrusted() ? primeManualAXIfNeeded(pid: app.processIdentifier) : false
+        let snapshot = PasteTargetInspector.captureSnapshot(for: app, clipKind: clipKind,
+                                                            justPrimedManualAX: justPrimed)
+        return PasteTargetInspector.evaluate(snapshot)
     }
 
     private func installTap() {
@@ -74,6 +528,10 @@ final class PasteKeyboard {
     }
 
     func stop() {
+        if let activationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
+            self.activationObserver = nil
+        }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         if let tap { CFMachPortInvalidate(tap) }
         source = nil
@@ -106,7 +564,7 @@ final class PasteKeyboard {
               let app = NSWorkspace.shared.frontmostApplication else { return Unmanaged.passUnretained(event) }
 
         if shortcut == "c" || shortcut == "x" {
-            let name = app.localizedName ?? "系统剪贴板"
+            let name = app.localizedName ?? L("source.systemClipboard")
             let bundle = app.bundleIdentifier
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) { [weak model] in
                 model?.captureIfChanged(source: name, bundle: bundle)
@@ -130,7 +588,13 @@ final class PasteKeyboard {
             return consumedKey == key ? nil : Unmanaged.passUnretained(event)
         }
         consumedKey = nil
-        let decision = model.preparePaste(source: app.localizedName ?? "系统剪贴板", bundle: app.bundleIdentifier)
+        let decision = model.preparePaste(
+            source: app.localizedName ?? L("source.systemClipboard"),
+            bundle: app.bundleIdentifier,
+            targetVerdict: { [weak self] clipKind in
+                self?.inspectPasteTarget(app: app, clipKind: clipKind) ?? .unknown
+            }
+        )
         if decision != .system { consumedKey = key }
         return decision == .blocked ? nil : Unmanaged.passUnretained(event)
     }
