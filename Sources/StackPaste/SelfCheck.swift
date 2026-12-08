@@ -1377,9 +1377,15 @@ enum SelfCheck {
     }
 
     private static func testPasteTargetGuard(board: NSPasteboard) {
+        let textContent = PasteContentCapabilities(kind: .text, hasTextData: true)
+        let fileContent = PasteContentCapabilities(kind: .file, hasFileURLs: true)
+        let imageFileContent = PasteContentCapabilities(kind: .image, hasFileURLs: true, hasImageData: true)
+        let rawImageContent = PasteContentCapabilities(kind: .image, hasFileURLs: false, hasImageData: true)
+        let customObjContent = PasteContentCapabilities(kind: .other)
+
         func snap(
             bundleID: String? = "com.apple.Safari",
-            clipKind: ClipboardKind? = .text,
+            content: PasteContentCapabilities = PasteContentCapabilities(kind: .text, hasTextData: true),
             trusted: Bool = true,
             hasWindow: Bool = true,
             error: AXError = .success,
@@ -1395,7 +1401,7 @@ enum SelfCheck {
             justPrimed: Bool = false
         ) -> PasteTargetSnapshot {
             PasteTargetSnapshot(
-                bundleID: bundleID, clipKind: clipKind, accessibilityTrusted: trusted,
+                bundleID: bundleID, content: content, accessibilityTrusted: trusted,
                 hasFocusedWindow: hasWindow, focusedElementError: error,
                 role: role, subrole: subrole, isEnabled: isEnabled,
                 isValueSettable: isValueSettable, isSelectedTextSettable: isSelectedTextSettable,
@@ -1405,51 +1411,87 @@ enum SelfCheck {
             )
         }
 
-        // 1. No-cursor scenarios MUST return .notEditable so the stack does NOT pop!
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXWebArea")),
-                    .notEditable, "reading webpage with no cursor must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXOutline")),
-                    .notEditable, "Notes sidebar list with no cursor must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.mail", role: "AXTable")),
-                    .notEditable, "Mail message list with no cursor must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.tencent.xinWeChat", role: "AXScrollArea")),
-                    .notEditable, "WeChat chat history without cursor must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", hasWindow: false, error: .noValue)),
+        // 1. No-cursor text & invalid-target scenarios MUST return .notEditable so the stack does NOT pop!
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", content: textContent, role: "AXWebArea")),
+                    .notEditable, "reading webpage with no cursor must not pop text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", content: rawImageContent, role: "AXImage", webAreaURL: "https://en.wikipedia.org/wiki/MacOS")),
+                    .notEditable, "clicking read-only webpage <img> must not pop raw image")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", content: textContent, role: "AXOutline")),
+                    .notEditable, "Notes sidebar list with no cursor must not pop text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.mail", content: textContent, role: "AXTable")),
+                    .notEditable, "Mail message list with no cursor must not pop text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.tencent.xinWeChat", content: textContent, role: "AXScrollArea")),
+                    .notEditable, "WeChat chat history without cursor must not pop plain text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", content: textContent, hasWindow: false, error: .noValue)),
                     .notEditable, "app with no open windows must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .text, role: "AXList")),
-                    .notEditable, "Finder folder view cannot paste text")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXTextField", isEnabled: false, isValueSettable: true)),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: textContent, role: "AXList")),
+                    .notEditable, "Finder folder view cannot paste plain text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: rawImageContent, role: "AXList")),
+                    .notEditable, "stock Finder folder cannot paste raw PNG bytes without file URL")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Terminal", content: rawImageContent, role: "AXWindow")),
+                    .notEditable, "Terminal cannot paste raw image bytes without file URL")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", content: textContent, role: "AXTextField", isEnabled: false, isValueSettable: true)),
                     .notEditable, "disabled text field must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.systempreferences", role: "AXSlider", isValueSettable: true)),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.systempreferences", content: textContent, role: "AXSlider", isValueSettable: true)),
                     .notEditable, "non-text settable slider must not count as text cursor")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXTextArea", isValueSettable: false, isSelectedTextSettable: false)),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", content: textContent, role: "AXTextArea", isValueSettable: false, isSelectedTextSettable: false)),
                     .notEditable, "read-only browser textarea must not pop")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", role: "AXButton")),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", content: textContent, role: "AXButton")),
                     .notEditable, "toolbar button even in spreadsheet app must not pop")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.VSCode", content: textContent, role: "AXTree")),
+                    .notEditable, "VS Code file explorer sidebar must not pop plain text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Preview", content: textContent, role: "AXScrollArea")),
+                    .notEditable, "Preview viewing PDF without annotation cursor must not pop plain text")
 
-        // 2. Confirmed editable cursors & legitimate non-text-cursor targets MUST return .editable!
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", role: "AXTextField", isValueSettable: true)),
-                    .editable, "Safari address bar / input field")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", role: "AXGroup", hasEditableAncestor: true)),
-                    .editable, "Chrome contenteditable block (Notion/Gmail/Docs)")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Notes", role: "AXTextArea", isSelectedTextSettable: true)),
-                    .editable, "Notes editor body")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Spotlight", hasWindow: false, role: "AXTextField", isValueSettable: true)),
-                    .editable, "Spotlight non-activating floating panel text field")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .file, role: "AXList")),
-                    .editable, "Finder folder accepts file paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", clipKind: .text, role: "AXTextField", isValueSettable: true)),
+        // 2. Multi-type & non-cursor boundary cases that MUST return .editable!
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: imageFileContent, hasWindow: false, role: "AXGroup")),
+                    .editable, "Finder Desktop/folder MUST accept copied image files (.png/.jpg with fileURL) even without cursor!")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: imageFileContent, role: "AXOutline")),
+                    .editable, "Finder list folder MUST accept copied image files!")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: fileContent, role: "AXList")),
+                    .editable, "Finder folder accepts general file paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: rawImageContent, role: "AXImage")),
+                    .editable, "Finder Get Info icon well accepts raw image paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: textContent, role: "AXTextField", isValueSettable: true)),
                     .editable, "Finder inline rename field accepts text paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.mitchellh.ghostty", role: "AXWindow")),
-                    .editable, "GPU terminal emulator window accepts paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", role: "AXCell")),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.binarynights.ForkLift-3", content: rawImageContent, role: "AXOutline")),
+                    .editable, "third-party file managers accept raw image paste-to-file")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.VSCode", content: imageFileContent, role: "AXTree")),
+                    .editable, "VS Code Explorer tree accepts copied image/file paste into folder")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "md.obsidian", content: rawImageContent, role: "AXOutline")),
+                    .editable, "Obsidian file tree accepts image paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.tencent.xinWeChat", content: rawImageContent, role: "AXScrollArea")),
+                    .editable, "WeChat conversation window accepts image paste without text cursor")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.hnc.Discord", content: fileContent, role: "AXList")),
+                    .editable, "Discord channel accepts file attachment paste without text cursor")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Photos", content: rawImageContent, role: "AXGroup")),
+                    .editable, "Photos library accepts image paste without text cursor")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Preview", content: rawImageContent, role: "AXScrollArea")),
+                    .editable, "Preview document accepts overlay image paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Terminal", content: imageFileContent, role: "AXWindow")),
+                    .editable, "Terminal accepts copied image file (pastes shell file path)")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.mitchellh.ghostty", content: textContent, role: "AXWindow")),
+                    .editable, "GPU terminal emulator window accepts text paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Safari", content: textContent, role: "AXTextField", isValueSettable: true)),
+                    .editable, "Safari address bar / input field")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", content: textContent, role: "AXGroup", hasEditableAncestor: true)),
+                    .editable, "Chrome contenteditable block (Notion/Gmail/Docs)")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", content: rawImageContent, role: "AXWebArea", webAreaURL: "https://github.com/rayeeeai/SnugPaste/issues/1")),
+                    .editable, "GitHub/ChatGPT web upload page accepts screenshot paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", content: textContent, role: "AXWebArea", webAreaURL: "https://github.com/rayeeeai/SnugPaste/issues/1")),
+                    .notEditable, "GitHub page without cursor must NOT pop plain text")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", content: textContent, role: "AXWebArea", webAreaURL: "https://www.figma.com/design/abc")),
+                    .editable, "Browser Figma web canvas accepts all content types")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.Spotlight", content: textContent, hasWindow: false, role: "AXTextField", isValueSettable: true)),
+                    .editable, "Spotlight non-activating floating panel text field")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.Excel", content: textContent, role: "AXCell")),
                     .editable, "Excel selected cell accepts paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.figma.Desktop", role: "AXGroup")),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.figma.Desktop", content: textContent, role: "AXGroup")),
                     .editable, "Figma canvas accepts paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.iWork.Pages", role: "AXLayoutArea")),
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.iWork.Pages", content: textContent, role: "AXLayoutArea")),
                     .editable, "Pages AXLayoutArea accepts paste")
-        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.google.Chrome", role: "AXWebArea", webAreaURL: "https://www.figma.com/design/abc")),
-                    .editable, "Browser Figma web canvas accepts paste")
+        expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.apple.iCal", content: customObjContent, role: "AXGroup")),
+                    .editable, "custom non-text app object (.other) pastes without text cursor")
 
         // 3. Fail-open (.unknown) when Accessibility isn't granted, IPC fails, or Electron AX was just primed
         expectEqual(PasteTargetInspector.evaluate(snap(trusted: false, error: .apiDisabled)),
@@ -1459,8 +1501,24 @@ enum SelfCheck {
         expectEqual(PasteTargetInspector.evaluate(snap(bundleID: "com.microsoft.VSCode", role: "AXWindow", justPrimed: true)),
                     .unknown, "just-primed Electron app fails open during initial AX tree build")
 
-        // 4. End-to-end ClipboardModel.preparePaste preserves stack, uses, trash & clipboard when target has no cursor!
+        // 4. End-to-end ClipboardModel.preparePaste:
+        //    (a) copied image file (.png with fileURL) is detected with hasFileURLs=true + hasImageData=true -> Finder accepts!
         let model = ClipboardModel(board: board, preview: true, storage: MemoryStorage())
+        let pngURL = URL(fileURLWithPath: "/tmp/sample-photo.png")
+        let imageFilePayload = ClipboardPayload(file: pngURL)
+        expectEqual(imageFilePayload.detectedKind, .image, "image file classifies as .image")
+        _ = imageFilePayload.write(to: board)
+        model.captureIfChanged(source: "Finder", bundle: "com.apple.finder")
+        let finderImagePaste = model.preparePaste(source: "Finder", bundle: "com.apple.finder", targetVerdict: { content in
+            expectEqual(content.kind, .image, "clip kind is .image")
+            expect(content.hasFileURLs, "copied image file MUST carry hasFileURLs == true")
+            expect(content.hasImageData, "copied image file carries hasImageData == true")
+            return PasteTargetInspector.evaluate(snap(bundleID: "com.apple.finder", content: content, role: "AXOutline"))
+        })
+        expectEqual(finderImagePaste, .prepared, "pasting copied image file into Finder folder MUST succeed!")
+        expect(model.stack.isEmpty, "image file popped cleanly after Finder accepted")
+
+        //    (b) plain text without cursor preserves stack, uses, trash & clipboard!
         model.setAutoReturnToClassic(true)
         copyText("第一项", to: board, model: model)
         copyText("第二项", to: board, model: model)
@@ -1474,23 +1532,22 @@ enum SelfCheck {
         defer { sub.cancel() }
 
         let beforeChangeCount = board.changeCount
-        let blocked = model.preparePaste(source: "Safari", bundle: "com.apple.Safari", targetVerdict: { kind in
-            expectEqual(kind, .text, "targetVerdict receives top clip kind")
+        let blocked = model.preparePaste(source: "Safari", bundle: "com.apple.Safari", targetVerdict: { content in
+            expectEqual(content.kind, .text, "targetVerdict receives top clip capabilities")
+            expect(!content.hasFileURLs && content.hasTextData)
             return .notEditable
         })
         expectEqual(blocked, .blocked, "Cmd+V without cursor must be blocked")
         expectEqual(model.stack.map(\.title), ["第二项", "第一项"], "stack top must NOT be popped when there is no cursor")
         expectEqual(model.data.uses(for: topID), 2, "remaining uses must NOT decrement when there is no cursor")
-        expect(model.data.trash.isEmpty, "trash must remain empty when paste did not happen")
+        expectEqual(model.data.trash.count, 1, "only previously pasted image file is in trash")
         expectEqual(model.data.mode, .stack, "auto-return to classic must NOT fire")
         expectEqual(board.changeCount, beforeChangeCount, "system pasteboard must NOT be overwritten when blocked")
 
-        // Drain main run loop briefly so async HUD dispatch completes
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
         expect(receivedHUDs.contains { $0.title == L("hud.noCursorTitle") },
                "no-cursor HUD notice should be emitted")
 
-        // Now user clicks into an input box (.editable) -> top item pastes & decrements normally!
         let prepared = model.preparePaste(source: "Safari", bundle: "com.apple.Safari", targetVerdict: { _ in .editable })
         expectEqual(prepared, .prepared, "Cmd+V with active cursor proceeds normally")
         expectEqual(board.string(forType: .string), "第二项")

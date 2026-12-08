@@ -601,9 +601,21 @@ struct ClipboardPayload: Codable, Equatable {
 
     var byteCount: Int { items.joined().reduce(0) { $0 + $1.data.count } }
 
+    var hasImageRepresentation: Bool {
+        items.joined().contains { UTType($0.type)?.conforms(to: .image) == true }
+    }
+
+    var hasTextRepresentation: Bool {
+        if let text = values(for: .string).first, !text.trimmed.isEmpty { return true }
+        if !values(for: .URL).isEmpty { return true }
+        return items.joined().contains {
+            $0.type == NSPasteboard.PasteboardType.rtf.rawValue || $0.type == NSPasteboard.PasteboardType.html.rawValue
+        }
+    }
+
     var detectedKind: ClipboardKind {
         let files = self.files
-        let hasImage = items.joined().contains { UTType($0.type)?.conforms(to: .image) == true }
+        let hasImage = hasImageRepresentation
         if !files.isEmpty {
             return files.allSatisfy(Self.isImageFile) || (files.count == 1 && hasImage) ? .image : .file
         }

@@ -560,12 +560,13 @@ final class ClipboardModel: ObservableObject {
     // The event tap keeps the original Cmd-V. Prepare the board before that event reaches the app.
     @discardableResult
     func preparePaste(source: String, bundle: String? = nil,
-                      targetVerdict: ((ClipboardKind?) -> PasteTargetVerdict)? = nil) -> PasteDecision {
+                      targetVerdict: ((PasteContentCapabilities) -> PasteTargetVerdict)? = nil) -> PasteDecision {
         guard vaultAvailable, data.mode == .stack, !clipboardDenied else { return .system }
         let count = board.changeCount
         if count != observedCount { captureIfChanged(source: source, bundle: bundle) }
         if manuallyStagedCount == count {
-            if let verdict = targetVerdict?(currentClip?.displayKind), verdict == .notEditable {
+            let stagedContent = PasteContentCapabilities.from(clip: currentClip, payload: latestPayload)
+            if let verdict = targetVerdict?(stagedContent), verdict == .notEditable {
                 DispatchQueue.main.async { [weak self] in
                     self?.hudNotices.send(HUDNotice(icon: "text.cursor", mode: .stack,
                                                     title: L("hud.noCursorTitle"),
@@ -585,8 +586,12 @@ final class ClipboardModel: ObservableObject {
             }
             return .blocked
         }
-        let topKind = record(id)?.displayKind
-        if let verdict = targetVerdict?(topKind), verdict == .notEditable {
+        let cached = currentClip?.id == id ? latestPayload : nil
+        guard let payload = cached ?? fetch(id) else {
+            return .blocked
+        }
+        let content = PasteContentCapabilities.from(clip: record(id), payload: payload)
+        if let verdict = targetVerdict?(content), verdict == .notEditable {
             DispatchQueue.main.async { [weak self] in
                 self?.hudNotices.send(HUDNotice(icon: "text.cursor", mode: .stack,
                                                 title: L("hud.noCursorTitle"),
@@ -594,8 +599,7 @@ final class ClipboardModel: ObservableObject {
             }
             return .blocked
         }
-        let cached = currentClip?.id == id ? latestPayload : nil
-        guard let payload = cached ?? fetch(id), let selection = pasteRepresentation(payload),
+        guard let selection = pasteRepresentation(payload),
               replaceClipboard(forPaste: selection) else {
             return .blocked
         }

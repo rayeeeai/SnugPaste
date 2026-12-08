@@ -20,9 +20,31 @@ enum PasteTargetVerdict: Equatable {
     case unknown
 }
 
+struct PasteContentCapabilities: Equatable {
+    var kind: ClipboardKind
+    var hasFileURLs: Bool = false
+    var hasImageData: Bool = false
+    var hasTextData: Bool = false
+
+    var isCustomAppObject: Bool {
+        kind == .other && !hasFileURLs && !hasImageData && !hasTextData
+    }
+
+    static func from(clip: Clip?, payload: ClipboardPayload?) -> PasteContentCapabilities {
+        let kind = clip?.displayKind ?? payload?.detectedKind ?? .text
+        let files = payload?.files ?? []
+        let hasFileURLs = !files.isEmpty || kind == .file
+        let hasImageData = (payload?.hasImageRepresentation ?? false) || kind == .image || files.contains(where: ClipboardPayload.isImageFile)
+        let hasTextData = (payload?.hasTextRepresentation ?? false)
+            || [.text, .link, .email, .code, .color, .phone, .identity, .bank].contains(kind)
+        return PasteContentCapabilities(kind: kind, hasFileURLs: hasFileURLs,
+                                        hasImageData: hasImageData, hasTextData: hasTextData)
+    }
+}
+
 struct PasteTargetSnapshot: Equatable {
     var bundleID: String?
-    var clipKind: ClipboardKind?
+    var content: PasteContentCapabilities
     var accessibilityTrusted: Bool
     var hasFocusedWindow: Bool
     var focusedElementError: AXError
@@ -48,7 +70,8 @@ enum PasteTargetInspector {
     private static let directTextRoles: Set<String> = [
         kAXTextFieldRole as String,
         "AXSearchField",
-        kAXComboBoxRole as String
+        kAXComboBoxRole as String,
+        "AXDateField"
     ]
 
     private static let nonTextValueControls: Set<String> = [
@@ -92,6 +115,17 @@ enum PasteTargetInspector {
         kAXHelpTagRole as String
     ]
 
+    private static let treeOrFolderRoles: Set<String> = [
+        kAXOutlineRole as String,
+        "AXTree",
+        kAXListRole as String,
+        kAXBrowserRole as String,
+        kAXTableRole as String,
+        kAXRowRole as String,
+        kAXScrollAreaRole as String,
+        kAXGroupRole as String
+    ]
+
     private static let browserBundleIDs: Set<String> = [
         "com.apple.Safari",
         "com.apple.SafariTechnologyPreview",
@@ -106,6 +140,48 @@ enum PasteTargetInspector {
         "com.operasoftware.Opera",
         "com.kagi.kagimacOS",
         "app.zen-browser.zen"
+    ]
+
+    private static let thirdPartyFileManagerPrefixes: [String] = [
+        "com.cocoatech.PathFinder",
+        "com.binarynights.ForkLift",
+        "com.qspace.",
+        "com.eltima.cmd1",
+        "net.sourceforge.mucommander",
+        "com.bloomapp."
+    ]
+
+    private static let ideOrWorkspacePrefixes: [String] = [
+        "com.apple.dt.Xcode",
+        "com.microsoft.VSCode",
+        "com.todesktop.230313mzl4w4u92", // Cursor
+        "com.jetbrains.",
+        "md.obsidian",
+        "dev.zed."
+    ]
+
+    private static let chatOrMessagingBundleIDs: Set<String> = [
+        "com.tencent.xinWeChat",
+        "com.tencent.qq",
+        "com.tinyspeck.slackmacgap",
+        "com.hnc.Discord",
+        "ru.keepcoder.Telegram",
+        "org.telegram.desktop",
+        "net.whatsapp.WhatsApp",
+        "com.electron.lark",
+        "com.bytedance.feishu",
+        "com.alibaba.DingTalkMac",
+        "com.apple.MobileSMS"
+    ]
+
+    private static let mediaLibraryPrefixes: [String] = [
+        "com.apple.Photos",
+        "com.apple.Preview",
+        "tw.ogdesign.eagle",
+        "com.adobe.Lightroom",
+        "pl.maketheweb.cleanshotx",
+        "com.pixpin.",
+        "com.snipaste."
     ]
 
     private static let terminalBundleIDs: Set<String> = [
@@ -192,6 +268,30 @@ enum PasteTargetInspector {
         "larksuite.com/sheets"
     ]
 
+    private static let webMediaUploadHostFragments: [String] = [
+        "github.com",
+        "chatgpt.com",
+        "chat.openai.com",
+        "claude.ai",
+        "gemini.google.com",
+        "notion.so",
+        "mail.google.com",
+        "linear.app",
+        "feishu.cn",
+        "larksuite.com",
+        "docs.google.com",
+        "slack.com",
+        "discord.com",
+        "x.com",
+        "twitter.com",
+        "imgur.com",
+        "yuque.com",
+        "wolai.com",
+        "flowus.cn",
+        "trello.com",
+        "atlassian.net"
+    ]
+
     static func primeManualAccessibility(pid: pid_t) {
         guard AXIsProcessTrusted() else { return }
         let appElement = AXUIElementCreateApplication(pid)
@@ -199,12 +299,12 @@ enum PasteTargetInspector {
         _ = AXUIElementSetAttributeValue(appElement, manualAXAttribute, kCFBooleanTrue)
     }
 
-    static func captureSnapshot(for app: NSRunningApplication, clipKind: ClipboardKind?,
+    static func captureSnapshot(for app: NSRunningApplication, content: PasteContentCapabilities,
                                 justPrimedManualAX: Bool) -> PasteTargetSnapshot {
         let trusted = AXIsProcessTrusted()
         guard trusted else {
             return PasteTargetSnapshot(
-                bundleID: app.bundleIdentifier, clipKind: clipKind, accessibilityTrusted: false,
+                bundleID: app.bundleIdentifier, content: content, accessibilityTrusted: false,
                 hasFocusedWindow: false, focusedElementError: .apiDisabled,
                 role: nil, subrole: nil, isEnabled: nil, isValueSettable: false,
                 isSelectedTextSettable: false, hasInsertionPoint: false,
@@ -250,7 +350,7 @@ enum PasteTargetInspector {
 
         guard focusedError == .success, let ref = focusedRef, CFGetTypeID(ref) == AXUIElementGetTypeID() else {
             return PasteTargetSnapshot(
-                bundleID: targetBundleID, clipKind: clipKind, accessibilityTrusted: true,
+                bundleID: targetBundleID, content: content, accessibilityTrusted: true,
                 hasFocusedWindow: hasFocusedWindow, focusedElementError: focusedError,
                 role: nil, subrole: nil, isEnabled: nil, isValueSettable: false,
                 isSelectedTextSettable: false, hasInsertionPoint: false,
@@ -274,7 +374,7 @@ enum PasteTargetInspector {
 
         if !hasEditableAncestor || webAreaURL == nil {
             var cursor = focused
-            for _ in 0..<3 {
+            for _ in 0..<5 {
                 var parentRef: CFTypeRef?
                 guard AXUIElementCopyAttributeValue(cursor, kAXParentAttribute as CFString, &parentRef) == .success,
                       let parentRef, CFGetTypeID(parentRef) == AXUIElementGetTypeID() else { break }
@@ -296,7 +396,7 @@ enum PasteTargetInspector {
         }
 
         return PasteTargetSnapshot(
-            bundleID: targetBundleID, clipKind: clipKind, accessibilityTrusted: true,
+            bundleID: targetBundleID, content: content, accessibilityTrusted: true,
             hasFocusedWindow: hasFocusedWindow, focusedElementError: .success,
             role: role, subrole: subrole, isEnabled: isEnabled,
             isValueSettable: isValueSettable, isSelectedTextSettable: isSelectedTextSettable,
@@ -321,39 +421,90 @@ enum PasteTargetInspector {
             return .notEditable
         }
 
+        // 1. Confirmed editable text cursor or layout canvas (works everywhere, including floating Spotlight/Raycast panels)
         if isConfirmedTextEditable(snapshot) {
             return .editable
         }
 
+        // 2. Non-editable UI chrome (buttons, menus, toolbars, sliders, links) never accept paste in any app
+        if let role = snapshot.role, chromeControlRoles.contains(role) {
+            return .notEditable
+        }
+
+        // 3. Native macOS image well (e.g., Finder Get Info icon well, Contacts avatar well) accepts image paste
+        if snapshot.role == (kAXImageRole as String), snapshot.content.hasImageData,
+           !(snapshot.bundleID.map(browserBundleIDs.contains) ?? false) {
+            return .editable
+        }
+
+        // 4. Finder (Desktop may have hasFocusedWindow == false; accepts ANY clip carrying file URLs, including image files!)
         if snapshot.bundleID == "com.apple.finder" {
-            return snapshot.clipKind == .file ? .editable : .notEditable
+            return snapshot.content.hasFileURLs ? .editable : .notEditable
         }
 
         guard snapshot.hasFocusedWindow else {
             return .notEditable
         }
 
-        if let role = snapshot.role, chromeControlRoles.contains(role) {
-            return .notEditable
-        }
+        let content = snapshot.content
 
-        if let bundle = snapshot.bundleID {
-            if terminalBundleIDs.contains(bundle) { return .editable }
-            if spreadsheetBundleIDs.contains(bundle) { return .editable }
-            if canvasExactBundleIDs.contains(bundle)
-                || canvasBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
-                return .editable
-            }
-            if remoteOrVMBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
-                return .editable
-            }
-        }
-
-        if let url = snapshot.webAreaURL?.lowercased(),
-           webCanvasHostFragments.contains(where: { url.contains($0) }) {
+        // 5. App-specific structured non-text objects (e.g., Calendar events, vector layers, timeline clips)
+        if content.isCustomAppObject {
             return .editable
         }
 
+        if let bundle = snapshot.bundleID {
+            // 6. Remote Desktop / Virtual Machines (guest OS owns cursor and accepts all clipboard types)
+            if remoteOrVMBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return .editable
+            }
+
+            // 7. Terminal emulators accept text & file paths (NOT raw image bytes without file URLs)
+            if terminalBundleIDs.contains(bundle) {
+                return (content.hasTextData || content.hasFileURLs) ? .editable : .notEditable
+            }
+
+            // 8. Spreadsheets & Canvas / Design / Slide / Video / Mind-Map apps accept all content types on active canvas
+            if spreadsheetBundleIDs.contains(bundle)
+                || canvasExactBundleIDs.contains(bundle)
+                || canvasBundlePrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return .editable
+            }
+
+            // 9. Third-party file managers accept files AND raw image paste-to-file
+            if thirdPartyFileManagerPrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return (content.hasFileURLs || content.hasImageData) ? .editable : .notEditable
+            }
+
+            // 10. IDE & Knowledge workspace sidebars/file trees accept file & image drops via Cmd+V (block plain text!)
+            if ideOrWorkspacePrefixes.contains(where: { bundle.hasPrefix($0) }),
+               let role = snapshot.role, treeOrFolderRoles.contains(role) {
+                return (content.hasFileURLs || content.hasImageData) ? .editable : .notEditable
+            }
+
+            // 11. Chat / IM apps handle window-level image/file attachment paste even outside the text box (block plain text!)
+            if chatOrMessagingBundleIDs.contains(bundle) {
+                return (content.hasFileURLs || content.hasImageData) ? .editable : .notEditable
+            }
+
+            // 12. Photos, Preview & visual asset managers accept images/files directly onto canvas/library (block plain text!)
+            if mediaLibraryPrefixes.contains(where: { bundle.hasPrefix($0) }) {
+                return (content.hasFileURLs || content.hasImageData) ? .editable : .notEditable
+            }
+        }
+
+        // 13. Browser web apps: canvas/sheet hosts accept everything; upload/collab hosts accept images & files
+        if let url = snapshot.webAreaURL?.lowercased() {
+            if webCanvasHostFragments.contains(where: { url.contains($0) }) {
+                return .editable
+            }
+            if (content.hasImageData || content.hasFileURLs),
+               webMediaUploadHostFragments.contains(where: { url.contains($0) }) {
+                return .editable
+            }
+        }
+
+        // 14. Newly activated Electron/Chromium grace window while AX tree initializes
         if snapshot.justPrimedManualAX,
            snapshot.role == nil || snapshot.role == (kAXWindowRole as String) || snapshot.role == (kAXApplicationRole as String) {
             return .unknown
@@ -486,9 +637,9 @@ final class PasteKeyboard {
         return true
     }
 
-    private func inspectPasteTarget(app: NSRunningApplication, clipKind: ClipboardKind?) -> PasteTargetVerdict {
+    private func inspectPasteTarget(app: NSRunningApplication, content: PasteContentCapabilities) -> PasteTargetVerdict {
         let justPrimed = AXIsProcessTrusted() ? primeManualAXIfNeeded(pid: app.processIdentifier) : false
-        let snapshot = PasteTargetInspector.captureSnapshot(for: app, clipKind: clipKind,
+        let snapshot = PasteTargetInspector.captureSnapshot(for: app, content: content,
                                                             justPrimedManualAX: justPrimed)
         return PasteTargetInspector.evaluate(snapshot)
     }
@@ -591,8 +742,8 @@ final class PasteKeyboard {
         let decision = model.preparePaste(
             source: app.localizedName ?? L("source.systemClipboard"),
             bundle: app.bundleIdentifier,
-            targetVerdict: { [weak self] clipKind in
-                self?.inspectPasteTarget(app: app, clipKind: clipKind) ?? .unknown
+            targetVerdict: { [weak self] content in
+                self?.inspectPasteTarget(app: app, content: content) ?? .unknown
             }
         )
         if decision != .system { consumedKey = key }
