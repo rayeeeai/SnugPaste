@@ -2,8 +2,8 @@
 
 > 连续复制，顺序贴完。纯原生 macOS 13+ 粘贴栈效率剪贴板，支持 5 国语言（简体中文 / 繁體中文 / English / 日本語 / 한국어），附带 Rive 矢量互动桌面小羊。
 
-- **在线互动官网（GitHub Pages）**：[https://rayeeeai.github.io/StackPaste/](https://rayeeeai.github.io/StackPaste/)
-- **直接下载安装包（macOS Universal）**：[下载 SnugPaste-macOS.dmg](https://github.com/rayeeeai/StackPaste/releases/latest/download/SnugPaste-macOS.dmg) · [下载 SnugPaste-macOS.zip](https://github.com/rayeeeai/StackPaste/releases/latest/download/SnugPaste-macOS.zip) · [查看全部 Releases](https://github.com/rayeeeai/StackPaste/releases/latest)
+- **在线互动官网（GitHub Pages）**：[https://rayeeeai.github.io/SnugPaste/](https://rayeeeai.github.io/SnugPaste/)
+- **直接下载安装包（macOS Universal）**：[下载 SnugPaste-macOS.dmg](https://github.com/rayeeeai/SnugPaste/releases/latest/download/SnugPaste-macOS.dmg) · [下载 SnugPaste-macOS.zip](https://github.com/rayeeeai/SnugPaste/releases/latest/download/SnugPaste-macOS.zip) · [查看全部 Releases](https://github.com/rayeeeai/SnugPaste/releases/latest)
 
 ## 核心特性
 
@@ -42,5 +42,5 @@ xattr -cr /Applications/贴贴.app && open /Applications/贴贴.app
 
 构建完成后将生成支持 Apple Silicon 与 Intel 的通用二进制 `dist/贴贴.app`：
 
-- `dist/贴贴.app/Contents/MacOS/StackPaste --self-check`：运行全套 16 组自动化自检（涵盖栈/队列、多符号与结构化拆分、Shift 多选与回收站撤销、模式隔离、加密备份与快捷键匹配）。
+- `dist/贴贴.app/Contents/MacOS/StackPaste --self-check`：运行全套 18 组自动化自检（涵盖栈/队列、多符号与结构化拆分、Shift 多选与回收站撤销、模式隔离、无光标防误弹、5 语言本地化、加密备份与快捷键匹配）。
 - `dist/贴贴.app/Contents/MacOS/StackPaste --preview`：使用内置示例数据启动预览模式。
