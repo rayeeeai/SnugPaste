@@ -170,7 +170,34 @@ body {
   color: var(--ink);
   line-height: 1.5;
   overflow-x: hidden;
-  transition: background-color 0.32s ease, color 0.32s ease;
+  overflow-x: clip;
+  transition: color 0.2s ease;
+}
+
+.safari-edge-bar {
+  display: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .safari-edge-bar {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    z-index: 150;
+    background-color: var(--bg-page);
+  }
+
+  .safari-edge-bar--top {
+    top: 0;
+    height: max(6px, env(safe-area-inset-top, 0px));
+  }
+
+  .safari-edge-bar--bottom {
+    bottom: 0;
+    height: max(6px, env(safe-area-inset-bottom, 0px));
+  }
 }
 
 button, input, textarea, select {
@@ -207,7 +234,7 @@ a {
   backdrop-filter: saturate(180%) blur(22px);
   -webkit-backdrop-filter: saturate(180%) blur(22px);
   border-bottom: 1px solid var(--hairline);
-  transition: background-color 0.3s ease, border-color 0.3s ease;
+  transition: border-color 0.2s ease;
 }
 
 .nav-inner {

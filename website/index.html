@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" id="color-scheme-meta" content="light" />
   <meta name="theme-color" id="theme-color-meta" content="#fbfbfd" />
   <script>
     (function(){
@@ -20,6 +21,8 @@
       document.documentElement.setAttribute('data-theme', theme);
       document.documentElement.style.backgroundColor = bg;
       document.documentElement.style.colorScheme = theme;
+      var cs = document.getElementById('color-scheme-meta');
+      if (cs) cs.setAttribute('content', theme);
       var m = document.getElementById('theme-color-meta');
       if (m) m.setAttribute('content', bg);
     })();
@@ -28,7 +31,7 @@
   <meta id="meta-desc" name="description" content="贴贴（SnugPaste）是一款原生 macOS 粘贴栈效率剪贴板：顺序贴完、智能拆分、全格式空格预览、回收站 ⌘Z 撤回与 Rive 桌面小羊。" />
   <link rel="icon" type="image/png" href="./assets/AppIcon.png" />
   <link rel="shortcut icon" type="image/png" href="./assets/AppIcon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261209h" />
+  <link rel="stylesheet" href="./styles.css?v=20261209k" />
 </head>
 <body>
   <!-- ======================================================================
@@ -637,6 +640,6 @@
   <script src="./i18n/en.js"></script>
   <script src="./i18n/ja.js"></script>
   <script src="./i18n/ko.js"></script>
-  <script src="./app.js?v=20261209h"></script>
+  <script src="./app.js?v=20261209k"></script>
 </body>
 </html>

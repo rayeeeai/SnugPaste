@@ -193,39 +193,116 @@
     return null;
   })();
 
-  function syncThemeColorMeta(theme) {
-    const bg = theme === 'dark' ? '#000000' : '#fbfbfd';
-    htmlEl.style.backgroundColor = bg;
-    htmlEl.style.colorScheme = theme;
-    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  let edgeTop = null;
+  let edgeBottom = null;
+  let themeSyncRaf1 = 0;
+  let themeSyncRaf2 = 0;
+
+  function ensureSafariEdgeBars() {
+    if (!document.body) return;
+    if (!edgeTop) {
+      edgeTop = document.createElement('div');
+      edgeTop.className = 'safari-edge-bar safari-edge-bar--top';
+      edgeTop.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(edgeTop);
+    }
+    if (!edgeBottom) {
+      edgeBottom = document.createElement('div');
+      edgeBottom.className = 'safari-edge-bar safari-edge-bar--bottom';
+      edgeBottom.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(edgeBottom);
+    }
+  }
+
+  function replaceMetaTag(name, id, content) {
+    document.querySelectorAll(`meta[name="${name}"]`).forEach((node) => node.remove());
     const meta = document.createElement('meta');
-    meta.name = 'theme-color';
-    meta.id = 'theme-color-meta';
-    meta.content = bg;
+    meta.name = name;
+    if (id) meta.id = id;
+    meta.content = content;
     document.head.appendChild(meta);
   }
 
-  function applyTheme(theme) {
+  function syncThemeColorMeta(theme, forceSafariRepaint = false) {
+    const bg = theme === 'dark' ? '#000000' : '#fbfbfd';
+
+    if (themeSyncRaf1) { cancelAnimationFrame(themeSyncRaf1); themeSyncRaf1 = 0; }
+    if (themeSyncRaf2) { cancelAnimationFrame(themeSyncRaf2); themeSyncRaf2 = 0; }
+
+    htmlEl.style.backgroundColor = bg;
+    htmlEl.style.colorScheme = theme;
+    if (document.body) {
+      document.body.style.backgroundColor = bg;
+      document.body.style.colorScheme = theme;
+    }
+
+    replaceMetaTag('color-scheme', 'color-scheme-meta', theme);
+
+    ensureSafariEdgeBars();
+    if (edgeTop) edgeTop.style.backgroundColor = bg;
+    if (edgeBottom) edgeBottom.style.backgroundColor = bg;
+
+    if (!forceSafariRepaint) {
+      replaceMetaTag('theme-color', 'theme-color-meta', bg);
+      return;
+    }
+
+    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
+    if (edgeTop && edgeBottom) {
+      edgeTop.style.height = 'calc(max(6px, env(safe-area-inset-top, 0px)) + 1px)';
+      edgeBottom.style.height = 'calc(max(6px, env(safe-area-inset-bottom, 0px)) + 1px)';
+    }
+    void htmlEl.offsetHeight;
+
+    themeSyncRaf1 = requestAnimationFrame(() => {
+      themeSyncRaf1 = 0;
+      replaceMetaTag('theme-color', 'theme-color-meta', bg);
+      if (edgeTop && edgeBottom) {
+        edgeTop.style.height = '';
+        edgeBottom.style.height = '';
+      }
+
+      if (isIOS) {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        if (maxScroll > 2) {
+          const prevY = window.scrollY;
+          const nudgeY = prevY <= 0 ? 1 : prevY - 1;
+          htmlEl.style.scrollBehavior = 'auto';
+          window.scrollTo(0, nudgeY);
+          themeSyncRaf2 = requestAnimationFrame(() => {
+            themeSyncRaf2 = 0;
+            window.scrollTo(0, prevY);
+            htmlEl.style.scrollBehavior = '';
+          });
+        }
+      }
+    });
+  }
+
+  function applyTheme(theme, forceSafariRepaint = false) {
     htmlEl.setAttribute('data-theme', theme);
-    syncThemeColorMeta(theme);
+    syncThemeColorMeta(theme, forceSafariRepaint);
     const isDark = theme === 'dark';
     sunIcon?.classList.toggle('hidden', !isDark);
     moonIcon?.classList.toggle('hidden', isDark);
   }
 
   const initialTheme = explicitTheme || (darkMql && darkMql.matches ? 'dark' : 'light');
-  applyTheme(initialTheme);
+  applyTheme(initialTheme, false);
 
   themeBtn?.addEventListener('click', () => {
     const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     explicitTheme = next;
-    applyTheme(next);
+    applyTheme(next, true);
     try { localStorage.setItem('snugpaste-theme', next); } catch {}
   });
 
   if (darkMql) {
     const onSystemChange = (e) => {
-      if (!explicitTheme) applyTheme(e.matches ? 'dark' : 'light');
+      if (!explicitTheme) applyTheme(e.matches ? 'dark' : 'light', true);
     };
     if (typeof darkMql.addEventListener === 'function') {
       darkMql.addEventListener('change', onSystemChange);
