@@ -29,8 +29,15 @@
   function detectInitialLang() {
     try {
       const urlParam = new URLSearchParams(window.location.search).get('lang');
-      const fromUrl = normalizeLang(urlParam);
-      if (fromUrl && PACKS[fromUrl]) return fromUrl;
+      if (urlParam === 'system') {
+        localStorage.removeItem('snugpaste-lang');
+      } else {
+        const fromUrl = normalizeLang(urlParam);
+        if (fromUrl && PACKS[fromUrl]) {
+          localStorage.setItem('snugpaste-lang', fromUrl);
+          return fromUrl;
+        }
+      }
     } catch {}
     try {
       const saved = normalizeLang(localStorage.getItem('snugpaste-lang'));
@@ -161,31 +168,71 @@
   });
 
   /* ========================================================================
-     1. Theme Switcher (Apple Light / Dark Material Persistence)
+     1. Theme Switcher (System-First + URL Handoff + iOS Chrome Repaint)
      ======================================================================== */
   const htmlEl = document.documentElement;
   const themeBtn = document.getElementById('theme-toggle');
   const sunIcon = document.getElementById('theme-icon-sun');
   const moonIcon = document.getElementById('theme-icon-moon');
+  const darkMql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  let explicitTheme = (() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('theme');
+      if (q === 'light' || q === 'dark') {
+        localStorage.setItem('snugpaste-theme', q);
+        return q;
+      }
+      if (q === 'system') {
+        localStorage.removeItem('snugpaste-theme');
+        return null;
+      }
+      const saved = localStorage.getItem('snugpaste-theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch {}
+    return null;
+  })();
+
+  function syncThemeColorMeta(theme) {
+    const bg = theme === 'dark' ? '#000000' : '#fbfbfd';
+    htmlEl.style.backgroundColor = bg;
+    htmlEl.style.colorScheme = theme;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.remove());
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.id = 'theme-color-meta';
+    meta.content = bg;
+    document.head.appendChild(meta);
+  }
 
   function applyTheme(theme) {
     htmlEl.setAttribute('data-theme', theme);
+    syncThemeColorMeta(theme);
     const isDark = theme === 'dark';
     sunIcon?.classList.toggle('hidden', !isDark);
     moonIcon?.classList.toggle('hidden', isDark);
   }
 
-  const savedTheme = (() => {
-    try { return localStorage.getItem('snugpaste-theme'); } catch { return null; }
-  })();
-  const initialTheme = savedTheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const initialTheme = explicitTheme || (darkMql && darkMql.matches ? 'dark' : 'light');
   applyTheme(initialTheme);
 
   themeBtn?.addEventListener('click', () => {
     const next = htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    explicitTheme = next;
     applyTheme(next);
     try { localStorage.setItem('snugpaste-theme', next); } catch {}
   });
+
+  if (darkMql) {
+    const onSystemChange = (e) => {
+      if (!explicitTheme) applyTheme(e.matches ? 'dark' : 'light');
+    };
+    if (typeof darkMql.addEventListener === 'function') {
+      darkMql.addEventListener('change', onSystemChange);
+    } else if (typeof darkMql.addListener === 'function') {
+      darkMql.addListener(onSystemChange);
+    }
+  }
 
   /* ========================================================================
      2. Hero 3D Tilt, Scroll Reveal, Nav Scroll-Spy & Bento Specular Glow

@@ -151,9 +151,16 @@
 
 html {
   scroll-behavior: smooth;
+  background-color: var(--bg-page);
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+html[data-theme="dark"] {
+  background-color: var(--bg-page);
+  color-scheme: dark;
 }
 
 body {
